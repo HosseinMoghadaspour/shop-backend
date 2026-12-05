@@ -354,28 +354,30 @@ async function checkOtpRateLimit(
 /* Request OTP                                                                */
 /* -------------------------------------------------------------------------- */
 
+
 export async function requestOtp(
   kind: AuthKind,
   phone: string,
   ip: string,
 ) {
-  const normalizedPhone =
-    normalizePhone(phone);
+  // --------------------------------------------------
+  // 1. Normalize phone
+  // --------------------------------------------------
+
+  const normalizedPhone = normalizePhone(phone);
 
   if (!normalizedPhone) {
-    throw new Error(
-      "شماره موبایل الزامی است.",
-    );
+    throw new Error("شماره موبایل الزامی است.");
   }
+
+  // --------------------------------------------------
+  // 2. Find user
+  // --------------------------------------------------
 
   let user =
     kind === "customer"
-      ? await findCustomer(
-          normalizedPhone,
-        )
-      : await findAdmin(
-          normalizedPhone,
-        );
+      ? await findCustomer(normalizedPhone)
+      : await findAdmin(normalizedPhone);
 
   if (!user && kind === "customer") {
     const existingCustomer =
@@ -383,52 +385,54 @@ export async function requestOtp(
         where: {
           OR: [
             {
-              MobileNumber:
-                normalizedPhone,
+              MobileNumber: normalizedPhone,
             },
             {
-              MobileForSMS:
-                normalizedPhone,
+              MobileForSMS: normalizedPhone,
             },
           ],
         },
       });
 
-    if (!existingCustomer) {
+    if (existingCustomer) {
+      user = existingCustomer;
+    } else {
       user = await createPerson({
-        MobileNumber:
-          normalizedPhone,
+        MobileNumber: normalizedPhone,
       });
     }
   }
 
-  /**
-   * Do not reveal account existence.
-   */
+  // --------------------------------------------------
+  // 3. User validation
+  // --------------------------------------------------
+
   if (!user) {
-  if (kind === "admin") {
-    throw new Error(
-      "شما مدیر نیستید و اجازه ورود به پنل مدیریت را ندارید.",
-    );
+    if (kind === "admin") {
+      throw new Error(
+        "شما مدیر نیستید و اجازه ورود به پنل مدیریت را ندارید.",
+      );
+    }
+
+    return {
+      success: true,
+      message:
+        "اگر این شماره قابل استفاده باشد، کد تأیید ارسال خواهد شد.",
+    };
   }
 
-  return {
-    success: true,
-    message:
-      "اگر این شماره قابل استفاده باشد، کد تأیید ارسال خواهد شد.",
-  };
-}
+  // --------------------------------------------------
+  // 4. Check cooldown
+  // --------------------------------------------------
 
-  const cooldownKey =
-    otpCooldownKey(
-      kind,
-      normalizedPhone,
-    );
+  const cooldownKey = otpCooldownKey(
+    kind,
+    normalizedPhone,
+  );
 
-  const cooldownExists =
-    await redis.exists(
-      cooldownKey,
-    );
+  const cooldownExists = await redis.exists(
+    cooldownKey,
+  );
 
   if (cooldownExists) {
     throw new Error(
@@ -436,40 +440,43 @@ export async function requestOtp(
     );
   }
 
+  // --------------------------------------------------
+  // 5. Rate limit
+  // --------------------------------------------------
+
   await checkOtpRateLimit(
     kind,
     normalizedPhone,
     ip,
   );
 
-  const otp =
-    generateOtp();
+  // --------------------------------------------------
+  // 6. Generate OTP
+  // --------------------------------------------------
 
-  const otpHash =
-    hashOtp(
-      kind,
-      normalizedPhone,
-      otp,
-    );
+  const otp = generateOtp();
 
-  const key =
-    otpKey(
-      kind,
-      normalizedPhone,
-    );
+  const otpHash = hashOtp(
+    kind,
+    normalizedPhone,
+    otp,
+  );
 
-  const payload =
-    JSON.stringify({
-      hash: otpHash,
-      attempts: 0,
-      createdAt: Date.now(),
-    });
+  const key = otpKey(
+    kind,
+    normalizedPhone,
+  );
 
-  /**
-   * node-redis v4:
-   *
-   * set(key, value, { EX: seconds })
-   */
+  const payload = JSON.stringify({
+    hash: otpHash,
+    attempts: 0,
+    createdAt: Date.now(),
+  });
+
+  // --------------------------------------------------
+  // 7. Save OTP in Redis
+  // --------------------------------------------------
+
   await redis.set(
     key,
     payload,
@@ -486,7 +493,15 @@ export async function requestOtp(
     },
   );
 
+  // --------------------------------------------------
+  // 8. Development mode
+  // --------------------------------------------------
+
   if (process.env.NODE_ENV !== "production") {
+    console.log(
+      `[OTP] Development code generated for ${kind}`,
+    );
+
     return {
       success: true,
       message: "کد تأیید ایجاد شد.",
@@ -494,39 +509,149 @@ export async function requestOtp(
     };
   }
 
+  // --------------------------------------------------
+  // 9. Check Kavenegar configuration
+  // --------------------------------------------------
+
   const apiKey = process.env.KAVENEGAR_API_KEY;
 
   if (!apiKey) {
-    await Promise.all([redis.del(key), redis.del(cooldownKey)]);
-    throw new Error("تنظیمات سرویس پیامک کامل نیست.");
+    await Promise.all([
+      redis.del(key),
+      redis.del(cooldownKey),
+    ]);
+
+    console.error(
+      "[OTP] KAVENEGAR_API_KEY is missing.",
+    );
+
+    throw new Error(
+      "تنظیمات سرویس پیامک کامل نیست.",
+    );
   }
+
+  // --------------------------------------------------
+  // 10. Prepare Kavenegar request
+  // --------------------------------------------------
 
   const smsUrl = new URL(
     `https://api.kavenegar.com/v1/${encodeURIComponent(apiKey)}/verify/lookup.json`,
   );
-  smsUrl.searchParams.set("receptor", normalizedPhone);
-  smsUrl.searchParams.set("token", otp);
-  smsUrl.searchParams.set("template", "login");
+
+  smsUrl.searchParams.set(
+    "receptor",
+    normalizedPhone,
+  );
+
+  smsUrl.searchParams.set(
+    "token",
+    otp,
+  );
+
+  smsUrl.searchParams.set(
+    "template",
+    "login",
+  );
+
+  // --------------------------------------------------
+  // 11. Send SMS
+  // --------------------------------------------------
 
   try {
-    const response = await fetch(smsUrl);
-    const result = (await response.json()) as {
-      return?: { status?: number };
+    const response = await fetch(
+      smsUrl,
+      {
+        method: "GET",
+        signal: AbortSignal.timeout(15000),
+      },
+    );
+
+    const result = await response.json() as {
+      return?: {
+        status?: number;
+        message?: string;
+      };
+
+      entries?: {
+        status?: number;
+        statustext?: string;
+      } | {
+        status?: number;
+        statustext?: string;
+      }[];
     };
 
-    if (!response.ok || result.return?.status !== 200) {
-      throw new Error("Kavenegar rejected the SMS request.");
+    const smsEntry = Array.isArray(result.entries)
+      ? result.entries[0]
+      : result.entries;
+
+    // ------------------------------------------------
+    // 12. Validate API response
+    // ------------------------------------------------
+
+    if (
+      !response.ok ||
+      result.return?.status !== 200
+    ) {
+      console.error(
+        "[OTP] Kavenegar API rejected request:",
+        {
+          httpStatus: response.status,
+          apiStatus: result.return?.status,
+          apiMessage: result.return?.message,
+        },
+      );
+
+      throw new Error(
+        "Kavenegar API rejected request.",
+      );
     }
-  } catch {
-    await Promise.all([redis.del(key), redis.del(cooldownKey)]);
-    throw new Error("ارسال کد تأیید با خطا مواجه شد. لطفاً دوباره تلاش کنید.");
+
+    // ------------------------------------------------
+    // 13. Log SMS status
+    // ------------------------------------------------
+
+    console.log(
+      "[OTP] Kavenegar accepted request:",
+      {
+        apiStatus: result.return?.status,
+        smsStatus: smsEntry?.status,
+        smsStatusText: smsEntry?.statustext,
+      },
+    );
+
+  } catch (error) {
+    // ------------------------------------------------
+    // 14. Cleanup after failure
+    // ------------------------------------------------
+
+    console.error(
+      "[OTP] SMS sending failed:",
+      error instanceof Error
+        ? error.message
+        : error,
+    );
+
+    await Promise.all([
+      redis.del(key),
+      redis.del(cooldownKey),
+    ]);
+
+    throw new Error(
+      "ارسال کد تأیید با خطا مواجه شد. لطفاً دوباره تلاش کنید.",
+    );
   }
+
+  // --------------------------------------------------
+  // 15. Success
+  // --------------------------------------------------
 
   return {
     success: true,
     message: "کد تأیید ارسال شد.",
   };
 }
+
 
 /* -------------------------------------------------------------------------- */
 /* Verify OTP                                                                 */

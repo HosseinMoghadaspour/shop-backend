@@ -174,7 +174,16 @@ async function authenticate(
         "SameSite=Lax",
       ];
 
-      if (process.env.NODE_ENV === "production") {
+      const forwardedProto = c.req
+        .header("x-forwarded-proto")
+        ?.split(",")[0]
+        ?.trim()
+        .toLowerCase();
+      const useSecureCookie = forwardedProto
+        ? forwardedProto === "https"
+        : new URL(c.req.url).protocol === "https:";
+
+      if (useSecureCookie) {
         parts.push("Secure");
       }
 

@@ -44,12 +44,13 @@ routes.use(
     origin: [
       "http://localhost:5173",
       "http://localhost:3000",
+      "http://45.149.79.25",
     ],
-  allowHeaders: [
-  "Content-Type",
-  "Authorization",
-  "Idempotency-Key",
-],
+    allowHeaders: [
+      "Content-Type",
+      "Authorization",
+      "Idempotency-Key",
+    ],
     allowMethods: [
       "GET",
       "POST",

@@ -79,9 +79,7 @@ function setSessionCookie(
 function clearSessionCookie(
   c: Context,
 ) {
-  const isProduction =
-    process.env.NODE_ENV ===
-    "production";
+  const useSecureCookie = isSecureRequest(c);
 
   const parts = [
     `${SESSION_COOKIE_NAME}=`,

@@ -11,6 +11,7 @@ export type SiteBranch = {
   longitude: number | null;
   isDefault: boolean;
   distanceKm: number | null;
+  RowDesc: string | null;
 };
 
 type BranchRow = {
@@ -23,6 +24,7 @@ type BranchRow = {
   Longitude: number | null;
   IsDefault: boolean;
   DistanceKm: number | null;
+  RowDesc: string | null;
 };
 
 function mapBranch(row: BranchRow): SiteBranch {
@@ -37,6 +39,7 @@ function mapBranch(row: BranchRow): SiteBranch {
     longitude: row.Longitude == null ? null : Number(row.Longitude),
     isDefault: Boolean(row.IsDefault),
     distanceKm: row.DistanceKm == null ? null : Number(row.DistanceKm),
+    RowDesc: row.RowDesc
   };
 }
 
@@ -61,6 +64,7 @@ export async function listSiteBranches(
       config.SalePriceType_ID,
       config.Latitude,
       config.Longitude,
+      branch.RowDesc,
       config.IsDefault,
       ${hasCoordinates
         ? Prisma.sql`CASE

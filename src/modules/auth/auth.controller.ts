@@ -36,13 +36,27 @@ function getUserAgent(
   );
 }
 
+function isSecureRequest(c: Context): boolean {
+  const forwardedProto = c.req
+    .header("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+
+  if (forwardedProto) {
+    return forwardedProto === "https";
+  }
+
+  return new URL(c.req.url).protocol === "https:";
+}
+
 function setSessionCookie(
   c: Context,
   token: string,
 ) {
-  const isProduction =
-    process.env.NODE_ENV ===
-    "production";
+  // Secure cookies are required for HTTPS, not plain HTTP.
+  // This also supports production deployments behind IIS/ARR.
+  const useSecureCookie = isSecureRequest(c);
 
   const parts = [
     `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
@@ -52,7 +66,7 @@ function setSessionCookie(
     "SameSite=Lax",
   ];
 
-  if (isProduction) {
+  if (useSecureCookie) {
     parts.push("Secure");
   }
 
@@ -77,7 +91,7 @@ function clearSessionCookie(
     "SameSite=Lax",
   ];
 
-  if (isProduction) {
+  if (useSecureCookie) {
     parts.push("Secure");
   }
 

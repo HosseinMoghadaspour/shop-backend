@@ -24,7 +24,7 @@ BEGIN TRY
             ConsumerPrice MONEY NULL,
             BuyPrice MONEY NULL,
             Fdate NVARCHAR(50) NULL,
-            Mdate DATETIME2(7) NULL,
+            Mdate DATETIME2(3) NULL,
             CONSTRAINT PK_GoodBranchPrice
                 PRIMARY KEY CLUSTERED (RowID)
         );
@@ -102,7 +102,7 @@ BEGIN TRY
             ConsumerPrice MONEY NULL,
             BuyPrice MONEY NULL,
             Fdate NVARCHAR(50) NULL,
-            Mdate DATETIME2(7) NULL,
+            Mdate DATETIME2(3) NULL,
             CONSTRAINT PK_GoodBranchPrice
                 PRIMARY KEY CLUSTERED (RowID)
         );

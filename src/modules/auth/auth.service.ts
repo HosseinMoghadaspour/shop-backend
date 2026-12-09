@@ -228,15 +228,36 @@ function hashAdminPassword(password: string): string {
   return `scrypt${salt.toString("base64url")}${derivedKey.toString("base64url")}`;
 }
 
+function isAdminPasswordHash(value: string | null | undefined): value is string {
+  if (!value) return false;
+
+  const [algorithm, saltValue, keyValue, ...extra] = value.split("$");
+  if (
+    algorithm !== "scrypt" ||
+    !saltValue ||
+    !keyValue ||
+    extra.length > 0
+  ) {
+    return false;
+  }
+
+  try {
+    return (
+      Buffer.from(saltValue, "base64url").length === 16 &&
+      Buffer.from(keyValue, "base64url").length === 64
+    );
+  } catch {
+    return false;
+  }
+}
+
 function verifyAdminPasswordHash(password: string, storedHash: string): boolean {
   try {
-    const [algorithm, saltValue, keyValue] = storedHash.split("$");
-    if (algorithm !== "scrypt" || !saltValue || !keyValue) return false;
+    if (!isAdminPasswordHash(storedHash)) return false;
 
+    const [, saltValue, keyValue] = storedHash.split("$");
     const salt = Buffer.from(saltValue, "base64url");
     const expectedKey = Buffer.from(keyValue, "base64url");
-
-    if (salt.length !== 16 || expectedKey.length !== 64) return false;
 
     const actualKey = crypto.scryptSync(
       password,
@@ -829,29 +850,39 @@ export async function loginAdminWithPassword(
   }
 
   let passwordValid = false;
+  let verifiedHash: string | null = null;
 
-  if (admin.UserLoginPasswordHash) {
-    passwordValid = verifyAdminPasswordHash(
-      password,
-      admin.UserLoginPasswordHash,
-    );
+  // The primary column is authoritative once it contains a recognized scrypt hash.
+  // The separate hash column is checked only to migrate credentials written by
+  // the earlier deployment. Otherwise, verify the legacy ERP plaintext value.
+  if (isAdminPasswordHash(admin.UserLoginPassword)) {
+    passwordValid = verifyAdminPasswordHash(password, admin.UserLoginPassword);
+    if (passwordValid) verifiedHash = admin.UserLoginPassword;
+  } else if (isAdminPasswordHash(admin.UserLoginPasswordHash)) {
+    passwordValid = verifyAdminPasswordHash(password, admin.UserLoginPasswordHash);
+    if (passwordValid) verifiedHash = admin.UserLoginPasswordHash;
   } else {
-    // Existing ERP passwords are kept in UserLoginPassword. On the first
-    // successful password login, upgrade the credential to a salted scrypt hash.
     passwordValid = safeEqual(admin.UserLoginPassword, password);
-
-    if (passwordValid) {
-      const passwordHash = hashAdminPassword(password);
-
-      await prisma.userInfo.update({
-        where: { RowID: admin.RowID },
-        data: { UserLoginPasswordHash: passwordHash },
-      });
-    }
   }
 
   if (!passwordValid) {
     throw new Error(INVALID_ADMIN_CREDENTIALS);
+  }
+
+  // Store the hash in the original UserLoginPassword column and clear the
+  // transitional column so the plaintext password is no longer retained.
+  const passwordHash = verifiedHash ?? hashAdminPassword(password);
+  if (
+    admin.UserLoginPassword !== passwordHash ||
+    admin.UserLoginPasswordHash !== null
+  ) {
+    await prisma.userInfo.update({
+      where: { RowID: admin.RowID },
+      data: {
+        UserLoginPassword: passwordHash,
+        UserLoginPasswordHash: null,
+      },
+    });
   }
 
   await redis.del(usernameRateKey);

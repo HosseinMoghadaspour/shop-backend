@@ -225,7 +225,7 @@ function hashAdminPassword(password: string): string {
     ADMIN_PASSWORD_SCRYPT_OPTIONS,
   );
 
-  return `scrypt${salt.toString("base64url")}${derivedKey.toString("base64url")}`;
+  return "scrypt$" + salt.toString("base64url") + "$" + derivedKey.toString("base64url");
 }
 
 function isAdminPasswordHash(value: string | null | undefined): value is string {

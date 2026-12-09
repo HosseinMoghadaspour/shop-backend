@@ -1,0 +1,2 @@
+ALTER TABLE [dbo].[UserInfo]
+ALTER COLUMN [UserLoginPassword] NVARCHAR(255) NOT NULL;

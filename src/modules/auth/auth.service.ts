@@ -885,6 +885,10 @@ export async function loginAdminWithPassword(
     });
   }
 
+  // Keep the in-memory user object consistent with the persisted credential.
+  admin.UserLoginPassword = passwordHash;
+  admin.UserLoginPasswordHash = null;
+
   await redis.del(usernameRateKey);
 
   return createAuthSession("admin", admin, ip, userAgent);

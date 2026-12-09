@@ -332,7 +332,7 @@ export async function adminPasswordLoginController(c: Context) {
     const body = await c.req.json<{
       userLoginName?: string;
       password?: string;
-    }>().catch(() => ({}));
+    }>().catch(() => ({ userLoginName: "", password: "" }));
 
     const userLoginName =
       typeof body.userLoginName === "string" ? body.userLoginName : "";
@@ -506,7 +506,7 @@ export async function meController(
         kind:
           result.kind,
 
-        user: serializeAuthUser(kind, result.user),
+        user: serializeAuthUser(result.kind, result.user),
 
         session: {
           sessionId:

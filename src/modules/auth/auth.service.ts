@@ -197,6 +197,70 @@ function generateOtp(): string {
     .toString();
 }
 
+const ADMIN_PASSWORD_SCRYPT_OPTIONS = {
+  N: 1 << 14,
+  r: 8,
+  p: 1,
+  maxmem: 64 * 1024 * 1024,
+};
+
+const ADMIN_PASSWORD_RATE_WINDOW_SECONDS = 60 * 15;
+const ADMIN_PASSWORD_USERNAME_LIMIT = 5;
+const ADMIN_PASSWORD_IP_LIMIT = 30;
+const INVALID_ADMIN_CREDENTIALS = "نام کاربری یا رمز عبور صحیح نیست.";
+
+class AuthRateLimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AuthRateLimitError";
+  }
+}
+
+function hashAdminPassword(password: string): string {
+  const salt = crypto.randomBytes(16);
+  const derivedKey = crypto.scryptSync(
+    password,
+    salt,
+    64,
+    ADMIN_PASSWORD_SCRYPT_OPTIONS,
+  );
+
+  return `scrypt${salt.toString("base64url")}${derivedKey.toString("base64url")}`;
+}
+
+function verifyAdminPasswordHash(password: string, storedHash: string): boolean {
+  try {
+    const [algorithm, saltValue, keyValue] = storedHash.split("$");
+    if (algorithm !== "scrypt" || !saltValue || !keyValue) return false;
+
+    const salt = Buffer.from(saltValue, "base64url");
+    const expectedKey = Buffer.from(keyValue, "base64url");
+
+    if (salt.length !== 16 || expectedKey.length !== 64) return false;
+
+    const actualKey = crypto.scryptSync(
+      password,
+      salt,
+      expectedKey.length,
+      ADMIN_PASSWORD_SCRYPT_OPTIONS,
+    );
+
+    return crypto.timingSafeEqual(expectedKey, actualKey);
+  } catch {
+    return false;
+  }
+}
+
+async function incrementRateCounter(key: string, limit: number): Promise<boolean> {
+  const count = await redis.incr(key);
+
+  if (count === 1) {
+    await redis.expire(key, ADMIN_PASSWORD_RATE_WINDOW_SECONDS);
+  }
+
+  return count <= limit;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                    */
 /* -------------------------------------------------------------------------- */
@@ -653,6 +717,142 @@ export async function requestOtp(
 }
 
 
+async function createAuthSession<T extends { RowID: number }>(
+  kind: AuthKind,
+  user: T,
+  ip?: string,
+  userAgent?: string,
+) {
+  const token = generateSessionToken();
+  const tokenHash = hashToken(token);
+  const sessionId = generateSessionId();
+  const now = Date.now();
+  const config = getSessionConfig(kind);
+  const absoluteExpiresAt = now + config.absoluteSeconds * 1000;
+  const idleExpiresAt = Math.min(
+    now + config.idleSeconds * 1000,
+    absoluteExpiresAt,
+  );
+
+  const session: SessionRecord = {
+    sessionId,
+    userId: user.RowID,
+    kind,
+    createdAt: now,
+    lastActivityAt: now,
+    absoluteExpiresAt,
+    idleExpiresAt,
+    expiresAt: absoluteExpiresAt,
+    ip,
+    userAgent: normalizeUserAgent(userAgent),
+  };
+
+  const ttlSeconds = Math.max(
+    1,
+    Math.ceil((idleExpiresAt - now) / 1000),
+  );
+
+  await redis.set(
+    sessionKey(tokenHash),
+    JSON.stringify(session),
+    { EX: ttlSeconds },
+  );
+
+  const ownerKey = sessionOwnerKey(kind, user.RowID);
+
+  await redis.zAdd(ownerKey, {
+    score: absoluteExpiresAt,
+    value: tokenHash,
+  });
+
+  await redis.expire(ownerKey, config.absoluteSeconds + 60 * 60);
+
+  return { token, session, user };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Admin password login                                                       */
+/* -------------------------------------------------------------------------- */
+
+export async function loginAdminWithPassword(
+  userLoginName: string,
+  password: string,
+  ip?: string,
+  userAgent?: string,
+) {
+  const normalizedLoginName = userLoginName.trim();
+
+  if (!normalizedLoginName || normalizedLoginName.length > 50) {
+    throw new Error(INVALID_ADMIN_CREDENTIALS);
+  }
+
+  if (!password || password.length > 256) {
+    throw new Error(INVALID_ADMIN_CREDENTIALS);
+  }
+
+  const usernameDigest = crypto
+    .createHash("sha256")
+    .update(normalizedLoginName.toLowerCase())
+    .digest("hex");
+  const ipDigest = crypto
+    .createHash("sha256")
+    .update(ip || "unknown")
+    .digest("hex");
+
+  const usernameRateKey = `auth:admin-password:rate:user:${usernameDigest}`;
+  const ipRateKey = `auth:admin-password:rate:ip:${ipDigest}`;
+
+  const [usernameAllowed, ipAllowed] = await Promise.all([
+    incrementRateCounter(usernameRateKey, ADMIN_PASSWORD_USERNAME_LIMIT),
+    incrementRateCounter(ipRateKey, ADMIN_PASSWORD_IP_LIMIT),
+  ]);
+
+  if (!usernameAllowed || !ipAllowed) {
+    throw new AuthRateLimitError(
+      "تعداد تلاش‌های ورود بیش از حد مجاز است. لطفاً ۱۵ دقیقه دیگر دوباره تلاش کنید.",
+    );
+  }
+
+  const admin = await prisma.userInfo.findUnique({
+    where: { UserLoginName: normalizedLoginName },
+  });
+
+  if (!admin || !admin.IsActive || !admin.IsAdmin) {
+    crypto.scryptSync(password, Buffer.alloc(16), 64, ADMIN_PASSWORD_SCRYPT_OPTIONS);
+    throw new Error(INVALID_ADMIN_CREDENTIALS);
+  }
+
+  let passwordValid = false;
+
+  if (admin.UserLoginPasswordHash) {
+    passwordValid = verifyAdminPasswordHash(
+      password,
+      admin.UserLoginPasswordHash,
+    );
+  } else {
+    // Existing ERP passwords are kept in UserLoginPassword. On the first
+    // successful password login, upgrade the credential to a salted scrypt hash.
+    passwordValid = safeEqual(admin.UserLoginPassword, password);
+
+    if (passwordValid) {
+      const passwordHash = hashAdminPassword(password);
+
+      await prisma.userInfo.update({
+        where: { RowID: admin.RowID },
+        data: { UserLoginPasswordHash: passwordHash },
+      });
+    }
+  }
+
+  if (!passwordValid) {
+    throw new Error(INVALID_ADMIN_CREDENTIALS);
+  }
+
+  await redis.del(usernameRateKey);
+
+  return createAuthSession("admin", admin, ip, userAgent);
+}
+
 /* -------------------------------------------------------------------------- */
 /* Verify OTP                                                                 */
 /* -------------------------------------------------------------------------- */
@@ -787,118 +987,7 @@ export async function verifyOtp(
     );
   }
 
-  const token =
-    generateSessionToken();
-
-  const tokenHash =
-    hashToken(token);
-
-  const sessionId =
-    generateSessionId();
-
-  const now =
-    Date.now();
-
-  const config =
-    getSessionConfig(kind);
-
-  const absoluteExpiresAt =
-    now +
-    config.absoluteSeconds *
-      1000;
-
-  const idleExpiresAt =
-    Math.min(
-      now +
-        config.idleSeconds *
-          1000,
-      absoluteExpiresAt,
-    );
-
-  const session: SessionRecord = {
-    sessionId,
-
-    userId:
-      user.RowID,
-
-    kind,
-
-    createdAt:
-      now,
-
-    lastActivityAt:
-      now,
-
-    absoluteExpiresAt,
-
-    idleExpiresAt,
-
-    /**
-     * Compatibility with old controller.
-     */
-    expiresAt:
-      absoluteExpiresAt,
-
-    ip,
-
-    userAgent:
-      normalizeUserAgent(
-        userAgent,
-      ),
-  };
-
-  const ttlSeconds =
-    Math.max(
-      1,
-      Math.ceil(
-        (idleExpiresAt - now) /
-          1000,
-      ),
-    );
-
-  /* ---------------------------------------------------------------------- */
-  /* Store session                                                           */
-  /* ---------------------------------------------------------------------- */
-
-  await redis.set(
-    sessionKey(tokenHash),
-    JSON.stringify(session),
-    {
-      EX: ttlSeconds,
-    },
-  );
-
-  /* ---------------------------------------------------------------------- */
-  /* Add session to owner index                                              */
-  /* ---------------------------------------------------------------------- */
-
-  const ownerKey =
-    sessionOwnerKey(
-      kind,
-      user.RowID,
-    );
-
-  await redis.zAdd(
-    ownerKey,
-    {
-      score:
-        absoluteExpiresAt,
-      value:
-        tokenHash,
-    },
-  );
-
-  await redis.expire(
-    ownerKey,
-    config.absoluteSeconds +
-      60 * 60,
-  );
-
-  return {
-    token,
-    session,
-    user,
-  };
+  return createAuthSession(kind, user, ip, userAgent);
 }
 
 /* -------------------------------------------------------------------------- */

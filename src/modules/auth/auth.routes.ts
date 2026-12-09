@@ -5,6 +5,7 @@ import {
   verifyCustomerOtp,
   requestAdminOtp,
   verifyAdminOtp,
+  adminPasswordLoginController,
   logoutController,
   meController,
 } from "./auth.controller.js";
@@ -42,6 +43,11 @@ authRoutes.post(
 authRoutes.post(
   "/admin/verify-otp",
   verifyAdminOtp,
+);
+
+authRoutes.post(
+  "/admin/login",
+  adminPasswordLoginController,
 );
 
 /* -------------------------------------------------------------------------- */

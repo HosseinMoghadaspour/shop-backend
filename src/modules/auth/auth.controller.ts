@@ -3,6 +3,7 @@ import type { Context } from "hono";
 import {
   requestOtp,
   verifyOtp,
+  loginAdminWithPassword,
   getCurrentUser,
   logout,
   SESSION_COOKIE_NAME,
@@ -34,6 +35,27 @@ function getUserAgent(
     c.req.header("user-agent") ??
     undefined
   );
+}
+
+function serializeAuthUser(kind: AuthKind, user: unknown) {
+  if (kind !== "admin" || !user || typeof user !== "object") {
+    return user;
+  }
+
+  const admin = user as {
+    RowID?: number;
+    RowName?: string;
+    UserLoginName?: string;
+    Mobile?: string | null;
+  };
+
+  // Never send the legacy plain password or the password hash to the browser.
+  return {
+    RowID: admin.RowID,
+    RowName: admin.RowName,
+    UserLoginName: admin.UserLoginName,
+    Mobile: admin.Mobile,
+  };
 }
 
 function isSecureRequest(c: Context): boolean {
@@ -214,8 +236,7 @@ async function verifyOtpController(
           : "ورود با موفقیت انجام شد.",
 
       data: {
-        user:
-          result.user,
+        user: serializeAuthUser(kind, result.user),
 
         session: {
           sessionId:
@@ -305,6 +326,67 @@ export async function verifyAdminOtp(
     "admin",
   );
 }
+
+export async function adminPasswordLoginController(c: Context) {
+  try {
+    const body = await c.req.json<{
+      userLoginName?: string;
+      password?: string;
+    }>().catch(() => ({}));
+
+    const userLoginName =
+      typeof body.userLoginName === "string" ? body.userLoginName : "";
+    const password =
+      typeof body.password === "string" ? body.password : "";
+
+    const result = await loginAdminWithPassword(
+      userLoginName,
+      password,
+      getClientIp(c),
+      getUserAgent(c),
+    );
+
+    setSessionCookie(c, result.token);
+
+    return c.json({
+      success: true,
+      message: "ورود مدیر با موفقیت انجام شد.",
+      data: {
+        user: serializeAuthUser("admin", result.user),
+        session: {
+          sessionId: result.session.sessionId,
+          kind: result.session.kind,
+          createdAt: result.session.createdAt,
+          lastActivityAt: result.session.lastActivityAt,
+          absoluteExpiresAt: result.session.absoluteExpiresAt,
+          idleExpiresAt: result.session.idleExpiresAt,
+          expiresAt: result.session.expiresAt,
+        },
+      },
+    });
+  } catch (error) {
+    const isRateLimited =
+      error instanceof Error && error.name === "AuthRateLimitError";
+    const isInvalidCredentials =
+      error instanceof Error &&
+      error.message === "نام کاربری یا رمز عبور صحیح نیست.";
+
+    return c.json(
+      {
+        success: false,
+        message: isRateLimited
+          ? error instanceof Error
+            ? error.message
+            : "تعداد تلاش‌های ورود بیش از حد مجاز است."
+          : isInvalidCredentials
+            ? "نام کاربری یا رمز عبور صحیح نیست."
+            : "ورود مدیر در حال حاضر امکان‌پذیر نیست.",
+      },
+      isRateLimited ? 429 : isInvalidCredentials ? 401 : 500,
+    );
+  }
+}
+
 
 /* -------------------------------------------------------------------------- */
 /* Logout                                                                      */
@@ -424,8 +506,7 @@ export async function meController(
         kind:
           result.kind,
 
-        user:
-          result.user,
+        user: serializeAuthUser(kind, result.user),
 
         session: {
           sessionId:

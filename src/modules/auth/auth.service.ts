@@ -799,7 +799,13 @@ export async function loginAdminWithPassword(
     .update(ip || "unknown")
     .digest("hex");
 
-  const usernameRateKey = `auth:admin-password:rate:user:${usernameDigest}`;
+  // Scope the username counter to the requesting IP so a third party
+  // cannot lock every admin out by repeatedly guessing a known username.
+  const usernameIpDigest = crypto
+    .createHash("sha256")
+    .update(`${usernameDigest}:${ipDigest}`)
+    .digest("hex");
+  const usernameRateKey = `auth:admin-password:rate:user-ip:${usernameIpDigest}`;
   const ipRateKey = `auth:admin-password:rate:ip:${ipDigest}`;
 
   const [usernameAllowed, ipAllowed] = await Promise.all([

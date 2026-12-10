@@ -867,22 +867,26 @@ export async function loginAdminWithPassword(
   let verifiedHash: string | null = null;
   let passwordHashWorkDone = false;
 
-  // The primary column is authoritative once it contains a recognized scrypt hash.
-  // While it still holds legacy ERP plaintext, the plaintext is checked first
-  // because the ERP remains the source of truth for password changes. The
-  // transitional hash column written by the earlier deployment is only a
-  // fallback, so a stale hash cannot lock an admin out after an ERP password
-  // change.
-  if (isAdminPasswordHash(admin.UserLoginPassword)) {
+  // HashPassword is the authoritative web credential. UserLoginPassword keeps
+  // the legacy ERP value and is never modified here.
+  if (isAdminPasswordHash(admin.HashPassword)) {
+    passwordHashWorkDone = true;
+    passwordValid = verifyAdminPasswordHash(password, admin.HashPassword);
+    if (passwordValid) verifiedHash = admin.HashPassword;
+
+    // A password changed in the ERP must still work even when HashPassword is
+    // stale. Only plaintext comparison is allowed here, so an old legacy hash
+    // left in UserLoginPassword cannot bypass the authoritative hash.
+    if (!passwordValid && safeEqual(admin.UserLoginPassword, password)) {
+      passwordValid = true;
+    }
+  } else if (isAdminPasswordHash(admin.UserLoginPassword)) {
+    // Credential written by the interim design: verify and promote it.
     passwordHashWorkDone = true;
     passwordValid = verifyAdminPasswordHash(password, admin.UserLoginPassword);
     if (passwordValid) verifiedHash = admin.UserLoginPassword;
-  } else if (safeEqual(admin.UserLoginPassword, password)) {
-    passwordValid = true;
-  } else if (isAdminPasswordHash(admin.UserLoginPasswordHash)) {
-    passwordHashWorkDone = true;
-    passwordValid = verifyAdminPasswordHash(password, admin.UserLoginPasswordHash);
-    if (passwordValid) verifiedHash = admin.UserLoginPasswordHash;
+  } else {
+    passwordValid = safeEqual(admin.UserLoginPassword, password);
   }
 
   if (!passwordValid) {
@@ -891,25 +895,19 @@ export async function loginAdminWithPassword(
     throw new Error(INVALID_ADMIN_CREDENTIALS);
   }
 
-  // Store the hash in the original UserLoginPassword column and clear the
-  // transitional column so the plaintext password is no longer retained.
+  // Persist the verified hash, or hash the plaintext password on first login.
   const passwordHash = verifiedHash ?? hashAdminPassword(password);
-  if (
-    admin.UserLoginPassword !== passwordHash ||
-    admin.UserLoginPasswordHash !== null
-  ) {
+  if (admin.HashPassword !== passwordHash) {
     await prisma.userInfo.update({
       where: { RowID: admin.RowID },
       data: {
-        UserLoginPassword: passwordHash,
-        UserLoginPasswordHash: null,
+        HashPassword: passwordHash,
       },
     });
   }
 
   // Keep the in-memory user object consistent with the persisted credential.
-  admin.UserLoginPassword = passwordHash;
-  admin.UserLoginPasswordHash = null;
+  admin.HashPassword = passwordHash;
 
   await redis.del(usernameRateKey);
 

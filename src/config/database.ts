@@ -4,6 +4,8 @@ import { env } from "../config/env.js";
 const config: sql.config = {
   server: env.database.server,
 
+  port: env.database.port,
+
   options: {
     instanceName: env.database.instanceName,
     encrypt: env.database.encrypt,

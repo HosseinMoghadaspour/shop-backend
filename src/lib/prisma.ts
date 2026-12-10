@@ -5,6 +5,7 @@ import { env } from "../config/env.js";
 
 const adapter = new PrismaMssql({
   server: env.database.server,
+  port: env.database.port,
   database: env.database.database,
   user: env.database.user,
   password: env.database.password,

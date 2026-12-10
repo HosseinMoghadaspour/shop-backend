@@ -371,6 +371,10 @@ export async function adminPasswordLoginController(c: Context) {
       error instanceof Error &&
       error.message === "نام کاربری یا رمز عبور صحیح نیست.";
 
+    if (!isRateLimited && !isInvalidCredentials) {
+      console.error("Admin password login failed:", error);
+    }
+
     return c.json(
       {
         success: false,

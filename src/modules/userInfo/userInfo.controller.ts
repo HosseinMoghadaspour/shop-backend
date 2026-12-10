@@ -21,7 +21,9 @@ import { AppError } from "../../shared/errors/app-error.js";
 function toJsonSafe<T>(value: T): T {
   return JSON.parse(
     JSON.stringify(value, (key, nestedValue) => {
-      if (key === "UserLoginPassword") return undefined;
+      if (key === "UserLoginPassword" || key === "UserLoginPasswordHash") {
+        return undefined;
+      }
       return typeof nestedValue === "bigint"
         ? nestedValue.toString()
         : nestedValue;

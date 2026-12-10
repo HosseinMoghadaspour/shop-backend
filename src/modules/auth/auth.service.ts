@@ -228,6 +228,20 @@ function hashAdminPassword(password: string): string {
   return "scrypt$" + salt.toString("base64url") + "$" + derivedKey.toString("base64url");
 }
 
+/**
+ * Performs one full scrypt derivation without using the result. Failure paths
+ * call it so response timing stays close to a real password check and does not
+ * reveal whether the account exists or which credential format it uses.
+ */
+function spendPasswordHashWork(password: string): void {
+  crypto.scryptSync(
+    password,
+    Buffer.alloc(16),
+    64,
+    ADMIN_PASSWORD_SCRYPT_OPTIONS,
+  );
+}
+
 function isAdminPasswordHash(value: string | null | undefined): value is string {
   if (!value) return false;
 
@@ -845,27 +859,35 @@ export async function loginAdminWithPassword(
   });
 
   if (!admin || !admin.IsActive || !admin.IsAdmin) {
-    crypto.scryptSync(password, Buffer.alloc(16), 64, ADMIN_PASSWORD_SCRYPT_OPTIONS);
+    spendPasswordHashWork(password);
     throw new Error(INVALID_ADMIN_CREDENTIALS);
   }
 
   let passwordValid = false;
   let verifiedHash: string | null = null;
+  let passwordHashWorkDone = false;
 
   // The primary column is authoritative once it contains a recognized scrypt hash.
-  // The separate hash column is checked only to migrate credentials written by
-  // the earlier deployment. Otherwise, verify the legacy ERP plaintext value.
+  // While it still holds legacy ERP plaintext, the plaintext is checked first
+  // because the ERP remains the source of truth for password changes. The
+  // transitional hash column written by the earlier deployment is only a
+  // fallback, so a stale hash cannot lock an admin out after an ERP password
+  // change.
   if (isAdminPasswordHash(admin.UserLoginPassword)) {
+    passwordHashWorkDone = true;
     passwordValid = verifyAdminPasswordHash(password, admin.UserLoginPassword);
     if (passwordValid) verifiedHash = admin.UserLoginPassword;
+  } else if (safeEqual(admin.UserLoginPassword, password)) {
+    passwordValid = true;
   } else if (isAdminPasswordHash(admin.UserLoginPasswordHash)) {
+    passwordHashWorkDone = true;
     passwordValid = verifyAdminPasswordHash(password, admin.UserLoginPasswordHash);
     if (passwordValid) verifiedHash = admin.UserLoginPasswordHash;
-  } else {
-    passwordValid = safeEqual(admin.UserLoginPassword, password);
   }
 
   if (!passwordValid) {
+    // Keep the failure timing comparable to a real hash verification.
+    if (!passwordHashWorkDone) spendPasswordHashWork(password);
     throw new Error(INVALID_ADMIN_CREDENTIALS);
   }
 

@@ -9,6 +9,7 @@ import {
 const listQuerySchema = z.object({
   search: z.string().trim().optional(),
   visibility: z.enum(["all", "visible", "hidden"]).default("all"),
+  imageStatus: z.enum(["all", "with", "without"]).default("all"),
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(20),
 });

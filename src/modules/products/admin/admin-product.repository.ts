@@ -4,6 +4,7 @@ import { Prisma } from "../../../generated/prisma/client.js";
 export interface AdminProductFilters {
   search?: string;
   visibility: "all" | "visible" | "hidden";
+  imageStatus: "all" | "with" | "without";
   page: number;
   limit: number;
 }
@@ -18,6 +19,11 @@ export async function findAdminProducts(filters: AdminProductFilters) {
       ? { IsShowInOnlineShop: true }
       : filters.visibility === "hidden"
         ? { OR: [{ IsShowInOnlineShop: false }, { IsShowInOnlineShop: null }] }
+        : {}),
+    ...(filters.imageStatus === "with"
+      ? { GoodImagesWeb: { some: {} } }
+      : filters.imageStatus === "without"
+        ? { GoodImagesWeb: { none: {} } }
         : {}),
     ...(filters.search
       ? {

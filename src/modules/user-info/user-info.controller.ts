@@ -7,14 +7,14 @@ import {
   getUsers as getUsersService,
   setUserActive,
   updateUser,
-} from "./userInfo.service.js";
+} from "./user-info.service.js";
 
 import {
   createUserInfoSchema,
   updateUserInfoSchema,
    userListQuerySchema,
   userIdParamSchema,
-} from "./userInfo.schema.js";
+} from "./user-info.schema.js";
 
 import { AppError } from "../../shared/errors/app-error.js";
 

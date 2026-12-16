@@ -34,11 +34,10 @@ Query parameters:
 - `isSpecialSale=true|false`
 - `amazingSale=true|false`
 - `branchId`
-- `salePriceTypeId`
 - `page`
 - `limit` (max 100)
 
-قیمت‌های `minPrice` و `maxPrice` بر اساس `finalPrice` محاسبه می‌شوند؛ یعنی قیمت شعبه، نوع قیمت انتخابی و تخفیف در محاسبه لحاظ می‌شوند.
+قیمت‌های `minPrice` و `maxPrice` بر اساس `finalPrice` محاسبه می‌شوند؛ یعنی قیمت شعبه (در صورت وجود) در فیلتر قیمت لحاظ می‌شود.
 
 ### Product detail
 
@@ -47,11 +46,10 @@ GET /products/:id
 GET /products/code/:code
 ```
 
-برای دریافت قیمت شعبه، `branchId` را ارسال کنید تا نوع قیمت تنظیم‌شده برای همان شعبه اعمال شود. `salePriceTypeId` فقط وقتی استفاده می‌شود که `branchId` صریحاً ارسال نشده باشد:
+برای دریافت قیمت شعبه، `branchId` را ارسال کنید:
 
 ```text
 ?branchId=1
-?salePriceTypeId=2
 ```
 
 ### Special lists
@@ -65,9 +63,18 @@ GET /products/new?limit=12
 
 ## Pricing
 
-قیمت پایه از `Good` خوانده می‌شود. در صورت وجود قیمت شعبه، قیمت شعبه روی قیمت پایه اعمال می‌شود. وقتی `branchId` ارسال شده باشد، نوع قیمت ثبت‌شده در `SiteBranchConfig` همان شعبه مبناست و `salePriceTypeId` ارسالی نمی‌تواند تنظیم شعبه را دور بزند. اگر `branchId` ارسال نشود، `salePriceTypeId` صریح یا نوع قیمت شعبه پیش‌فرض اعمال می‌شود. سپس `DiscountPrice` معتبر بررسی و `finalPrice` محاسبه می‌شود.
+وقتی `branchId` ارسال شده باشد، قیمت کالا بر اساس گروه تخفیف همان شعبه محاسبه می‌شود:
 
-برای جلوگیری از N+1، قیمت شعبه و Price Type در لیست محصولات به صورت batch خوانده می‌شوند.
+1. گروه فعال شعبه از `DiscountGroupBranch` (`Branch_ID = branchId` و `IsActive = 1`) پیدا می‌شود.
+2. ردیف کالا در `DiscountGroupBranchGoods` همان گروه بررسی می‌شود:
+   - اگر `NewPrice` معتبر باشد، همان قیمت جدید نمایش داده می‌شود.
+   - در غیر این صورت از `DiscountPercent` یا `DiscountPrice` مثل منطق POS قیمت محاسبه می‌شود.
+   - `NewGoodConsumerPrice` هم در صورت وجود به جای `ConsumerPrice` پیش‌فرض قرار می‌گیرد.
+3. برای کالاهایی که در گروه این شعبه نیستند، به ترتیب `GoodBranchPrice` شعبه و سپس `Good.SalePrice` پیش‌فرض استفاده می‌شود.
+
+وقتی قیمت شعبه اعمال شود، همان مقدار به عنوان `salePrice` و `finalPrice` برگردانده می‌شود و قیمت/تخفیف پیش‌فرض جدول `Good` روی آن اعمال نمی‌شود.
+
+برای جلوگیری از N+1، قیمت‌های شعبه برای لیست محصولات به صورت batch خوانده می‌شوند.
 
 ## Online store branch setup
 

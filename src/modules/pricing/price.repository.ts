@@ -1,4 +1,15 @@
+import type { Request } from "mssql";
 import { getDb } from "../../db/connection.js";
+
+function bindGoodIds(request: Request, goodIds: number[]): string {
+  return goodIds
+    .map((id, index) => {
+      const name = `goodId${index}`;
+      request.input(name, id);
+      return `@${name}`;
+    })
+    .join(", ");
+}
 
 export interface BranchPriceRecord {
   goodId: number;
@@ -6,6 +17,14 @@ export interface BranchPriceRecord {
   salePrice: number | null;
   consumerPrice: number | null;
   mdate: Date | null;
+}
+
+export interface DiscountGroupBranchPriceRecord {
+  goodId: number;
+  discountPercent: number | null;
+  discountPrice: number | null;
+  newPrice: number | null;
+  newConsumerPrice: number | null;
 }
 
 export interface SalePriceRecord {
@@ -97,11 +116,7 @@ export async function findBranchPrices(
 
   const db = await getDb();
   const request = db.request().input("branchId", branchId);
-  const params = goodIds.map((id, index) => {
-    const name = `goodId${index}`;
-    request.input(name, id);
-    return `@${name}`;
-  });
+  const params = bindGoodIds(request, goodIds);
 
   const result = await request.query(`
     WITH Latest AS (
@@ -117,7 +132,7 @@ export async function findBranchPrices(
         ) AS rn
       FROM dbo.GoodBranchPrice
       WHERE BID = @branchId
-        AND GID IN (${params.join(", ")})
+        AND GID IN (${params})
     )
     SELECT GoodId, BranchId, SalePrice, ConsumerPrice, Mdate
     FROM Latest
@@ -130,6 +145,68 @@ export async function findBranchPrices(
     salePrice: row.SalePrice == null ? null : Number(row.SalePrice),
     consumerPrice: row.ConsumerPrice == null ? null : Number(row.ConsumerPrice),
     mdate: row.Mdate ?? null,
+  }));
+}
+
+/**
+ * Branch-specific prices live in DiscountGroupBranch (one active group per
+ * branch) and DiscountGroupBranchGoods (the goods and their new prices).
+ * The selected branch is resolved first, then its goods are matched to the
+ * requested products.
+ */
+export async function findDiscountGroupBranchPrices(
+  goodIds: number[],
+  branchId: number,
+): Promise<DiscountGroupBranchPriceRecord[]> {
+  if (goodIds.length === 0) return [];
+
+  const db = await getDb();
+  const request = db.request().input("branchId", branchId);
+  const params = bindGoodIds(request, goodIds);
+
+  const result = await request.query(`
+    WITH ActiveGroup AS (
+      SELECT TOP 1 RowID
+      FROM dbo.DiscountGroupBranch
+      WHERE Branch_ID = @branchId
+        AND IsActive = 1
+      ORDER BY RowID DESC
+    ),
+    GroupGoods AS (
+      SELECT
+        goods.GoodID,
+        goods.DiscountPercent,
+        goods.DiscountPrice,
+        goods.NewPrice,
+        goods.NewGoodConsumerPrice,
+        ROW_NUMBER() OVER (
+          PARTITION BY goods.GoodID
+          ORDER BY goods.RowID DESC
+        ) AS rn
+      FROM dbo.DiscountGroupBranchGoods AS goods
+      INNER JOIN ActiveGroup AS activeGroup
+        ON activeGroup.RowID = goods.DiscountGroupBranch_ID
+      WHERE goods.GoodID IN (${params})
+    )
+    SELECT
+      GoodID,
+      DiscountPercent,
+      DiscountPrice,
+      NewPrice,
+      NewGoodConsumerPrice
+    FROM GroupGoods
+    WHERE rn = 1;
+  `);
+
+  return result.recordset.map((row) => ({
+    goodId: Number(row.GoodID),
+    discountPercent:
+      row.DiscountPercent == null ? null : Number(row.DiscountPercent),
+    discountPrice:
+      row.DiscountPrice == null ? null : Number(row.DiscountPrice),
+    newPrice: row.NewPrice == null ? null : Number(row.NewPrice),
+    newConsumerPrice:
+      row.NewGoodConsumerPrice == null ? null : Number(row.NewGoodConsumerPrice),
   }));
 }
 
@@ -179,11 +256,7 @@ export async function findSalePrices(
 
   const db = await getDb();
   const request = db.request().input("salePriceTypeId", salePriceTypeId);
-  const params = goodIds.map((id, index) => {
-    const name = `goodId${index}`;
-    request.input(name, id);
-    return `@${name}`;
-  });
+  const params = bindGoodIds(request, goodIds);
 
   const result = await request.query(`
     SELECT
@@ -198,7 +271,7 @@ export async function findSalePrices(
       ON spt.RowID = gsp.SalePriceType_ID
     WHERE gsp.SalePriceType_ID = @salePriceTypeId
       AND spt.IsActive = 1
-      AND gsp.Good_ID IN (${params.join(", ")});
+      AND gsp.Good_ID IN (${params});
   `);
 
   return result.recordset.map((row) => ({

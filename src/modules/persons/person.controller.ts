@@ -18,10 +18,16 @@ import {
 
 import { AppError } from "../../shared/errors/app-error.js";
 
+const SENSITIVE_PERSON_KEYS = new Set([
+  "Passwrod",
+  "OnlinePassword",
+  "CardPass",
+]);
+
 function toJsonSafe<T>(value: T): T {
   return JSON.parse(
     JSON.stringify(value, (key, nestedValue) => {
-      if (["Passwrod", "OnlinePassword"].includes(key)) return undefined;
+      if (SENSITIVE_PERSON_KEYS.has(key)) return undefined;
       return typeof nestedValue === "bigint"
         ? nestedValue.toString()
         : nestedValue;

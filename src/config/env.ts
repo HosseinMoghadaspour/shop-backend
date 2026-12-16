@@ -199,20 +199,40 @@ function databaseSettingsFromUrl(url: string): DatabaseSettings {
   };
 }
 
+function parsePort(value: string | undefined, fallback: number): number {
+  if (!value) return fallback;
+  const port = Number(value);
+  return Number.isInteger(port) && port > 0 && port <= 65535 ? port : fallback;
+}
+
+function parseOrigins(...values: Array<string | undefined>): string[] {
+  return [
+    ...new Set(
+      values
+        .flatMap((value) => (value ?? "").split(","))
+        .map((origin) => origin.trim())
+        .filter(Boolean),
+    ),
+  ];
+}
+
+const localDevOrigins = [
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "http://localhost:3000",
+];
+
 export const env = {
-  port: Number(process.env.PORT ?? 3000),
+  port: parsePort(process.env.PORT, 3000),
 
   isProduction,
 
-  auth: {
-    secret: process.env.AUTH_SESSION_SECRET,
-  },
-
-  sms: {
-    url: process.env.SMS_PROVIDER_URL,
-    token: process.env.SMS_PROVIDER_TOKEN,
-    sender: process.env.SMS_SENDER,
-  },
+  corsOrigins: [
+    ...new Set([
+      ...parseOrigins(process.env.FRONTEND_URL, process.env.CORS_ORIGINS),
+      ...localDevOrigins,
+    ]),
+  ],
 
   redis: {
     url: process.env.REDIS_URL ?? "redis://127.0.0.1:6379",

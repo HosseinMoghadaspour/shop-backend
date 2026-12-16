@@ -1,7 +1,7 @@
 import { prisma } from "../../lib/prisma.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import type { Product, ProductStockInfo } from "./product.types.js";
-import { findProductImages } from "./product-image.repository.js";
+import { findProductImages, findProductImagesMap } from "./product-image.repository.js";
 import { resolveProductsPricing, resolveProductPricing } from "../pricing/price.service.js";
 
 export interface ProductFilters {
@@ -397,17 +397,17 @@ export async function findProducts(filters: ProductFilters) {
 
   const productIds = result.items.map((item) => item.RowID);
 
-  const [stockInfoByProductId, ...imagesByProduct] = await Promise.all([
+  const [stockInfoByProductId, imagesByProductId] = await Promise.all([
     findProductsStockInfo(productIds, filters.branchId),
-    ...productIds.map((id) => findProductImages(id)),
+    findProductImagesMap(productIds),
   ]);
 
   return {
-    items: result.items.map((item, index) => ({
+    items: result.items.map((item) => ({
       ...mapProduct(item),
       pricing: result.pricing.get(item.RowID)!,
       stockInfo: stockInfoByProductId.get(item.RowID) ?? [],
-      images: imagesByProduct[index],
+      images: imagesByProductId.get(item.RowID) ?? [],
     })),
     total: result.total,
   } satisfies { items: Product[]; total: number };
@@ -522,13 +522,17 @@ export async function getAmazingProducts(limit = 12, options: Pick<ProductFilter
     orderBy: { RowID: "desc" },
     take: limit,
   });
-  const pricing = await resolveProductsPricing(products, options);
-  return Promise.all(products.map(async (product) => {
-    const [images, stockInfo] = await Promise.all([
-      findProductImages(product.RowID),
-      findProductStockInfo(product.RowID, options.branchId),
-    ]);
-    return { ...mapProduct(product), pricing: pricing.get(product.RowID)!, images, stockInfo };
+  const productIds = products.map((product) => product.RowID);
+  const [pricing, stockInfoByProductId, imagesByProductId] = await Promise.all([
+    resolveProductsPricing(products, options),
+    findProductsStockInfo(productIds, options.branchId),
+    findProductImagesMap(productIds),
+  ]);
+  return products.map((product) => ({
+    ...mapProduct(product),
+    pricing: pricing.get(product.RowID)!,
+    images: imagesByProductId.get(product.RowID) ?? [],
+    stockInfo: stockInfoByProductId.get(product.RowID) ?? [],
   }));
 }
 
@@ -568,13 +572,17 @@ export async function getNewProducts(limit = 12, options: Pick<ProductFilters, "
     return dateDifference || b.RowID - a.RowID;
   });
 
-  const pricing = await resolveProductsPricing(products, options);
-  return Promise.all(products.map(async (product) => {
-    const [images, stockInfo] = await Promise.all([
-      findProductImages(product.RowID),
-      findProductStockInfo(product.RowID, options.branchId),
-    ]);
-    return { ...mapProduct(product), pricing: pricing.get(product.RowID)!, images, stockInfo };
+  const productIds = products.map((product) => product.RowID);
+  const [pricing, stockInfoByProductId, imagesByProductId] = await Promise.all([
+    resolveProductsPricing(products, options),
+    findProductsStockInfo(productIds, options.branchId),
+    findProductImagesMap(productIds),
+  ]);
+  return products.map((product) => ({
+    ...mapProduct(product),
+    pricing: pricing.get(product.RowID)!,
+    images: imagesByProductId.get(product.RowID) ?? [],
+    stockInfo: stockInfoByProductId.get(product.RowID) ?? [],
   }));
 }
 

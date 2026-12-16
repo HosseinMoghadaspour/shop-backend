@@ -13,46 +13,29 @@ export interface FindPersonsParams {
   isActive?: boolean;
 }
 
+function buildPersonWhere(search?: string, isActive?: boolean): Prisma.PersonWhereInput {
+  return {
+    ...(isActive !== undefined && { IsActive: isActive }),
+    ...(search
+      ? {
+          OR: [
+            { RowName: { contains: search } },
+            { RowCode: { contains: search } },
+            { MobileNumber: { contains: search } },
+            { NationalCode: { contains: search } },
+          ],
+        }
+      : {}),
+  };
+}
+
 export async function findMany(params: FindPersonsParams) {
   const { skip, take, search, isActive } = params;
 
   return prisma.person.findMany({
-    where: {
-      ...(isActive !== undefined && {
-        IsActive: isActive,
-      }),
-
-      ...(search
-        ? {
-            OR: [
-              {
-                RowName: {
-                  contains: search,
-                },
-              },
-              {
-                RowCode: {
-                  contains: search,
-                },
-              },
-              {
-                MobileNumber: {
-                  contains: search,
-                },
-              },
-              {
-                NationalCode: {
-                  contains: search,
-                },
-              },
-            ],
-          }
-        : {}),
-    },
-
+    where: buildPersonWhere(search, isActive),
     skip,
     take,
-
     orderBy: {
       RowID: "desc",
     },
@@ -63,41 +46,8 @@ export async function count(params: {
   search?: string;
   isActive?: boolean;
 }) {
-  const { search, isActive } = params;
-
   return prisma.person.count({
-    where: {
-      ...(isActive !== undefined && {
-        IsActive: isActive,
-      }),
-
-      ...(search
-        ? {
-            OR: [
-              {
-                RowName: {
-                  contains: search,
-                },
-              },
-              {
-                RowCode: {
-                  contains: search,
-                },
-              },
-              {
-                MobileNumber: {
-                  contains: search,
-                },
-              },
-              {
-                NationalCode: {
-                  contains: search,
-                },
-              },
-            ],
-          }
-        : {}),
-    },
+    where: buildPersonWhere(params.search, params.isActive),
   });
 }
 
@@ -120,16 +70,10 @@ export async function findByCode(code: string) {
 export async function create(data: CreatePersonInput) {
   const createData: Prisma.PersonUncheckedCreateInput = {
     ...data,
-
     RowCode: data.RowCode ?? randomUUID(),
-
     RowName: data.RowName ?? "مشتری",
-
     Fix_PersonType_ID: data.Fix_PersonType_ID ?? 2,
-
-    Fix_PersonRemainderType_ID:
-      data.Fix_PersonRemainderType_ID ?? 1,
-
+    Fix_PersonRemainderType_ID: data.Fix_PersonRemainderType_ID ?? 1,
     IsActive: data.IsActive ?? true,
   };
 
@@ -137,6 +81,7 @@ export async function create(data: CreatePersonInput) {
     data: createData,
   });
 }
+
 export async function update(
   id: number,
   data: UpdatePersonInput,

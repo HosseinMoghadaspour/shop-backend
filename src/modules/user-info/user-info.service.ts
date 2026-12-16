@@ -6,12 +6,12 @@ import {
   remove,
   update,
   updateActiveStatus,
-} from "./userInfo.repository.js";
+} from "./user-info.repository.js";
 
 import type {
   CreateUserInput,
   UpdateUserInput,
-} from "./userInfo.schema.js";
+} from "./user-info.schema.js";
 
 export async function getUsers(params: {
   page: number;

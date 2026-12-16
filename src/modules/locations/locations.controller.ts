@@ -52,7 +52,7 @@ export async function listCitiesByProvince(c: Context) {
 
 }
 
-export async function listAddress(c:Context) {
+export async function listAddress(c: Context) {
   const personId = Number(c.req.param("id"));
 
   if (!Number.isSafeInteger(personId) || personId <= 0) {
@@ -65,6 +65,24 @@ export async function listAddress(c:Context) {
         },
       },
       400,
+    );
+  }
+
+  const admin = c.get("admin") as { RowID?: number } | undefined;
+  const customer = c.get("customer") as { RowID?: number } | undefined;
+  const canAccessAddress =
+    Boolean(admin?.RowID) || customer?.RowID === personId;
+
+  if (!canAccessAddress) {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: "FORBIDDEN",
+          message: "دسترسی به این آدرس مجاز نیست",
+        },
+      },
+      403,
     );
   }
 

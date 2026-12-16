@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { env } from "../config/env.js";
 import {
   requireAuth,
 } from "../middleware/auth.middleware.js";
@@ -10,7 +11,7 @@ import { siteModuleRoutes } from "../modules/site-modules/site-module.routes.js"
 import { homepageRoutes } from "../modules/homepage/homepage.routes.js";
 import { categoryRoutes } from "../modules/category/category.routes.js";
 import { personRoutes } from "../modules/persons/person.routes.js";
-import { userInfoRoutes } from "../modules/userInfo/userInfo.routes.js";
+import { userInfoRoutes } from "../modules/user-info/user-info.routes.js";
 import { authRoutes } from "../modules/auth/auth.routes.js";
 import { cartRoutes } from "../modules/cart/cart.routes.js";
 import { ordersRoutes } from "../modules/orders/orders.routes.js";
@@ -25,9 +26,9 @@ import { adminCategoryRoutes } from "../modules/category/admin-category.routes.j
 import { adminDashboardRoutes } from "../modules/admin/admin-dashboard.routes.js";
 import { adminSliderRoutes } from "../modules/slider/admin-slider.routes.js";
 import { adminFooterRoutes } from "../modules/footer/admin-footer.routes.js";
-import { adminBankAccountsRoutes } from "../modules/admin/bank-accounts/bank-accounts.routes.js";
-import { adminPaymentReceiptsRoutes } from "../modules/admin/payment-receipts/payment-receipts.routes.js";
-import { adminPaymentMethodsRoutes } from "../modules/admin/payment-methods/payment-methods.routes.js";
+import { adminBankAccountsRoutes } from "../modules/payment/bank-accounts/bank-accounts.routes.js";
+import { adminPaymentReceiptsRoutes } from "../modules/payment/payment-receipts/payment-receipts.routes.js";
+import { adminPaymentMethodsRoutes } from "../modules/payment/payment-methods/payment-methods.routes.js";
 import { adminOrderWorkflowRoutes } from "../modules/orders/order-workflow.admin-routes.js";
 
 type RouteEnv = {
@@ -41,11 +42,7 @@ export const routes = new Hono<RouteEnv>();
 routes.use(
   "*",
   cors({
-    origin: [
-      "http://localhost:5173",
-      "http://localhost:3000",
-      "http://45.149.79.25",
-    ],
+    origin: env.corsOrigins,
     allowHeaders: [
       "Content-Type",
       "Authorization",

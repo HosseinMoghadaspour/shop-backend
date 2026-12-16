@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 
+import { getClientIp } from "../../shared/utils/client-ip.js";
 import {
   requestOtp,
   verifyOtp,
@@ -9,23 +10,23 @@ import {
   SESSION_COOKIE_NAME,
   SESSION_TTL_SECONDS,
   type AuthKind,
+  type SessionRecord,
 } from "./auth.service.js";
 
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                    */
 /* -------------------------------------------------------------------------- */
 
-function getClientIp(
-  c: Context,
-): string {
-  return (
-    c.req
-      .header("x-forwarded-for")
-      ?.split(",")[0]
-      ?.trim() ??
-    c.req.header("x-real-ip") ??
-    "unknown"
-  );
+function serializeSession(session: SessionRecord) {
+  return {
+    sessionId: session.sessionId,
+    kind: session.kind,
+    createdAt: session.createdAt,
+    lastActivityAt: session.lastActivityAt,
+    absoluteExpiresAt: session.absoluteExpiresAt,
+    idleExpiresAt: session.idleExpiresAt,
+    expiresAt: session.expiresAt,
+  };
 }
 
 function getUserAgent(
@@ -237,36 +238,7 @@ async function verifyOtpController(
 
       data: {
         user: serializeAuthUser(kind, result.user),
-
-        session: {
-          sessionId:
-            result.session
-              .sessionId,
-
-          kind:
-            result.session
-              .kind,
-
-          createdAt:
-            result.session
-              .createdAt,
-
-          lastActivityAt:
-            result.session
-              .lastActivityAt,
-
-          absoluteExpiresAt:
-            result.session
-              .absoluteExpiresAt,
-
-          idleExpiresAt:
-            result.session
-              .idleExpiresAt,
-
-          expiresAt:
-            result.session
-              .expiresAt,
-        },
+        session: serializeSession(result.session),
       },
     });
   } catch (error) {
@@ -353,15 +325,7 @@ export async function adminPasswordLoginController(c: Context) {
       message: "ورود مدیر با موفقیت انجام شد.",
       data: {
         user: serializeAuthUser("admin", result.user),
-        session: {
-          sessionId: result.session.sessionId,
-          kind: result.session.kind,
-          createdAt: result.session.createdAt,
-          lastActivityAt: result.session.lastActivityAt,
-          absoluteExpiresAt: result.session.absoluteExpiresAt,
-          idleExpiresAt: result.session.idleExpiresAt,
-          expiresAt: result.session.expiresAt,
-        },
+        session: serializeSession(result.session),
       },
     });
   } catch (error) {

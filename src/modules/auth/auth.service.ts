@@ -470,7 +470,23 @@ export async function requestOtp(
   }
 
   // --------------------------------------------------
-  // 2. Find user
+  // 2. Check cooldown & rate limit before touching the DB
+  // --------------------------------------------------
+
+  const cooldownKey = otpCooldownKey(kind, normalizedPhone);
+
+  const cooldownExists = await redis.exists(cooldownKey);
+
+  if (cooldownExists) {
+    throw new Error(
+      "لطفاً قبل از درخواست کد جدید کمی صبر کنید.",
+    );
+  }
+
+  await checkOtpRateLimit(kind, normalizedPhone, ip);
+
+  // --------------------------------------------------
+  // 3. Find or create user
   // --------------------------------------------------
 
   let user =
@@ -479,23 +495,16 @@ export async function requestOtp(
       : await findAdmin(normalizedPhone);
 
   if (!user && kind === "customer") {
-    const existingCustomer =
-      await prisma.person.findFirst({
-        where: {
-          OR: [
-            {
-              MobileNumber: normalizedPhone,
-            },
-            {
-              MobileForSMS: normalizedPhone,
-            },
-          ],
-        },
-      });
+    user = await prisma.person.findFirst({
+      where: {
+        OR: [
+          { MobileNumber: normalizedPhone },
+          { MobileForSMS: normalizedPhone },
+        ],
+      },
+    });
 
-    if (existingCustomer) {
-      user = existingCustomer;
-    } else {
+    if (!user) {
       user = await createPerson({
         MobileNumber: normalizedPhone,
       });
@@ -503,16 +512,11 @@ export async function requestOtp(
   }
 
   // --------------------------------------------------
-  // 3. User validation
+  // 4. User validation (generic response prevents
+  //    revealing whether a phone belongs to an admin)
   // --------------------------------------------------
 
   if (!user) {
-    if (kind === "admin") {
-      throw new Error(
-        "شما مدیر نیستید و اجازه ورود به پنل مدیریت را ندارید.",
-      );
-    }
-
     return {
       success: true,
       message:
@@ -521,36 +525,7 @@ export async function requestOtp(
   }
 
   // --------------------------------------------------
-  // 4. Check cooldown
-  // --------------------------------------------------
-
-  const cooldownKey = otpCooldownKey(
-    kind,
-    normalizedPhone,
-  );
-
-  const cooldownExists = await redis.exists(
-    cooldownKey,
-  );
-
-  if (cooldownExists) {
-    throw new Error(
-      "لطفاً قبل از درخواست کد جدید کمی صبر کنید.",
-    );
-  }
-
-  // --------------------------------------------------
-  // 5. Rate limit
-  // --------------------------------------------------
-
-  await checkOtpRateLimit(
-    kind,
-    normalizedPhone,
-    ip,
-  );
-
-  // --------------------------------------------------
-  // 6. Generate OTP
+  // 5. Generate OTP
   // --------------------------------------------------
 
   const otp = generateOtp();

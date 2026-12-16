@@ -12,7 +12,7 @@ import {
   getUserById,
   getUsers,
   updateUserController,
-} from "./userInfo.controller.js";
+} from "./user-info.controller.js";
 
 export const userInfoRoutes =
   new Hono();

@@ -1,12 +1,6 @@
 import { createWarehouseDocumentForPaidOrder } from "../../orders/orders.service.js";
 import { prisma } from "../../../lib/prisma.js";
-
-const PAYMENT_STATUS = {
-  PENDING: 1,
-  PAY_IN_PLACE: 2,
-  PAID: 3,
-  NOT_PAID: 4,
-} as const;
+import { PAYMENT_STATUS } from "../payment.constants.js";
 
 export async function getPendingPaymentReceipts() {
   const receipts = await prisma.orderH.findMany({
@@ -15,8 +9,7 @@ export async function getPendingPaymentReceipts() {
         not: null,
       },
 
-      Fix_OrderPaymentConfirmationStatus_ID:
-        PAYMENT_STATUS.PENDING,
+      Fix_OrderPaymentConfirmationStatus_ID: PAYMENT_STATUS.PENDING,
 
       Fix_OrderPaymentMethod: {
         is: {
@@ -90,20 +83,13 @@ export async function getPendingPaymentReceipts() {
     orderDate: receipt.FDate,
     createdAt: receipt.InsertServerDateTime,
 
-    totalPrice:
-      receipt.TotalPrice == null
-        ? null
-        : Number(receipt.TotalPrice),
+    totalPrice: receipt.TotalPrice == null ? null : Number(receipt.TotalPrice),
 
     payableAmount:
-      receipt.PayablePrice == null
-        ? null
-        : Number(receipt.PayablePrice),
+      receipt.PayablePrice == null ? null : Number(receipt.PayablePrice),
 
     depositAmount:
-      receipt.DepositAmount == null
-        ? null
-        : Number(receipt.DepositAmount),
+      receipt.DepositAmount == null ? null : Number(receipt.DepositAmount),
 
     trackingNumber: receipt.DepositTrackingNumber,
 
@@ -118,56 +104,45 @@ export async function getPendingPaymentReceipts() {
       minute: receipt.DepositMinute,
     },
 
-    lastFourDigits:
-      receipt.DepositLastFourDigitsOfCreditCard,
+    lastFourDigits: receipt.DepositLastFourDigitsOfCreditCard,
 
     customer: receipt.Person
       ? {
           id: receipt.Person.RowID,
           name: receipt.Person.RowName,
-          mobile:
-            receipt.Person.MobileForSMS ??
-            receipt.Person.MobileNumber,
+          mobile: receipt.Person.MobileForSMS ?? receipt.Person.MobileNumber,
         }
       : null,
 
-    bankAccount:
-      receipt
-        .BankAccount_OrderH_DepositBankAccount_IDToBankAccount
-        ? {
-            id: receipt
-              .BankAccount_OrderH_DepositBankAccount_IDToBankAccount
-              .RowID,
+    bankAccount: receipt.BankAccount_OrderH_DepositBankAccount_IDToBankAccount
+      ? {
+          id: receipt.BankAccount_OrderH_DepositBankAccount_IDToBankAccount
+            .RowID,
 
-            bankName:
-              receipt
-                .BankAccount_OrderH_DepositBankAccount_IDToBankAccount
-                .OnlineShop_BankName,
+          bankName:
+            receipt.BankAccount_OrderH_DepositBankAccount_IDToBankAccount
+              .OnlineShop_BankName,
 
-            cardNumber:
-              receipt
-                .BankAccount_OrderH_DepositBankAccount_IDToBankAccount
-                .OnlineShop_CardNumber,
+          cardNumber:
+            receipt.BankAccount_OrderH_DepositBankAccount_IDToBankAccount
+              .OnlineShop_CardNumber,
 
-            accountNumber:
-              receipt
-                .BankAccount_OrderH_DepositBankAccount_IDToBankAccount
-                .OnlineShop_AccountNumber,
+          accountNumber:
+            receipt.BankAccount_OrderH_DepositBankAccount_IDToBankAccount
+              .OnlineShop_AccountNumber,
 
-            ownerName:
-              receipt
-                .BankAccount_OrderH_DepositBankAccount_IDToBankAccount
-                .OnlineShop_AccountOwnerName,
-          }
-        : null,
+          ownerName:
+            receipt.BankAccount_OrderH_DepositBankAccount_IDToBankAccount
+              .OnlineShop_AccountOwnerName,
+        }
+      : null,
 
-    paymentStatus:
-      receipt.Fix_OrderPaymentConfirmationStatus
-        ? {
-            id: receipt.Fix_OrderPaymentConfirmationStatus.RowID,
-            name: receipt.Fix_OrderPaymentConfirmationStatus.RowName,
-          }
-        : null,
+    paymentStatus: receipt.Fix_OrderPaymentConfirmationStatus
+      ? {
+          id: receipt.Fix_OrderPaymentConfirmationStatus.RowID,
+          name: receipt.Fix_OrderPaymentConfirmationStatus.RowName,
+        }
+      : null,
   }));
 }
 
@@ -196,8 +171,7 @@ export async function approvePaymentReceipt(orderId: bigint) {
     }
 
     if (
-      order.Fix_OrderPaymentConfirmationStatus_ID !==
-      PAYMENT_STATUS.PENDING
+      order.Fix_OrderPaymentConfirmationStatus_ID !== PAYMENT_STATUS.PENDING
     ) {
       throw new Error("این رسید قبلاً بررسی شده است.");
     }
@@ -215,20 +189,15 @@ export async function approvePaymentReceipt(orderId: bigint) {
       throw new Error("اطلاعات رسید پرداخت ثبت نشده است.");
     }
 
-    if (
-      order.DepositAmount === null ||
-      order.DepositAmount <= 0
-    ) {
+    if (order.DepositAmount === null || order.DepositAmount <= 0) {
       throw new Error("مبلغ رسید معتبر نیست.");
     }
     if (
-  order.PayablePrice == null ||
-  Number(order.DepositAmount) !== Number(order.PayablePrice)
-) {
-  throw new Error(
-    "مبلغ واریزی با مبلغ قابل پرداخت سفارش مطابقت ندارد.",
-  );
-}
+      order.PayablePrice == null ||
+      Number(order.DepositAmount) !== Number(order.PayablePrice)
+    ) {
+      throw new Error("مبلغ واریزی با مبلغ قابل پرداخت سفارش مطابقت ندارد.");
+    }
 
     if (order.DepositBankAccount_ID === null) {
       throw new Error("حساب بانکی مقصد مشخص نشده است.");
@@ -251,13 +220,11 @@ export async function approvePaymentReceipt(orderId: bigint) {
     const result = await tx.orderH.updateMany({
       where: {
         RowID: orderId,
-        Fix_OrderPaymentConfirmationStatus_ID:
-          PAYMENT_STATUS.PENDING,
+        Fix_OrderPaymentConfirmationStatus_ID: PAYMENT_STATUS.PENDING,
         DepositTrackingNumber: trackingNumber,
       },
       data: {
-        Fix_OrderPaymentConfirmationStatus_ID:
-          PAYMENT_STATUS.PAID,
+        Fix_OrderPaymentConfirmationStatus_ID: PAYMENT_STATUS.PAID,
         PaymentConfirmationAmount: order.DepositAmount,
         PaymentConfirmationBankAccount_ID: bankAccount.RowID,
       },
@@ -270,7 +237,10 @@ export async function approvePaymentReceipt(orderId: bigint) {
     }
 
     // پرداخت تأیید شد؛ اکنون و در همین تراکنش سند انبار صادر می‌شود.
-    const warehouseDocument = await createWarehouseDocumentForPaidOrder(tx, order.RowID);
+    const warehouseDocument = await createWarehouseDocumentForPaidOrder(
+      tx,
+      order.RowID,
+    );
 
     return {
       orderId: order.RowID.toString(),
@@ -303,8 +273,7 @@ export async function rejectPaymentReceipt(orderId: bigint) {
     }
 
     if (
-      order.Fix_OrderPaymentConfirmationStatus_ID !==
-      PAYMENT_STATUS.PENDING
+      order.Fix_OrderPaymentConfirmationStatus_ID !== PAYMENT_STATUS.PENDING
     ) {
       throw new Error("این رسید قبلاً بررسی شده است.");
     }
@@ -325,13 +294,11 @@ export async function rejectPaymentReceipt(orderId: bigint) {
     const result = await tx.orderH.updateMany({
       where: {
         RowID: orderId,
-        Fix_OrderPaymentConfirmationStatus_ID:
-          PAYMENT_STATUS.PENDING,
+        Fix_OrderPaymentConfirmationStatus_ID: PAYMENT_STATUS.PENDING,
         DepositTrackingNumber: trackingNumber,
       },
       data: {
-        Fix_OrderPaymentConfirmationStatus_ID:
-          PAYMENT_STATUS.NOT_PAID,
+        Fix_OrderPaymentConfirmationStatus_ID: PAYMENT_STATUS.NOT_PAID,
       },
     });
 

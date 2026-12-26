@@ -13,11 +13,7 @@ import {
 
 export const adminProductRoutes = new Hono();
 
-adminProductRoutes.get(
-  "/",
-  requireAdminAuth,
-  listAdminProducts,
-);
+adminProductRoutes.get("/", requireAdminAuth, listAdminProducts);
 
 adminProductRoutes.patch(
   "/:id/visibility",
@@ -31,11 +27,7 @@ adminProductRoutes.patch(
   changeProductSection,
 );
 
-adminProductRoutes.post(
-  "/:id/images",
-  requireAdminAuth,
-  uploadImages,
-);
+adminProductRoutes.post("/:id/images", requireAdminAuth, uploadImages);
 
 adminProductRoutes.patch(
   "/:id/images/:imageId/default",

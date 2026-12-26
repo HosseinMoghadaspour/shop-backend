@@ -39,7 +39,7 @@ function mapBranch(row: BranchRow): SiteBranch {
     longitude: row.Longitude == null ? null : Number(row.Longitude),
     isDefault: Boolean(row.IsDefault),
     distanceKm: row.DistanceKm == null ? null : Number(row.DistanceKm),
-    RowDesc: row.RowDesc
+    RowDesc: row.RowDesc,
   };
 }
 
@@ -66,8 +66,9 @@ export async function listSiteBranches(
       config.Longitude,
       branch.RowDesc,
       config.IsDefault,
-      ${hasCoordinates
-        ? Prisma.sql`CASE
+      ${
+        hasCoordinates
+          ? Prisma.sql`CASE
             WHEN config.Latitude IS NULL OR config.Longitude IS NULL THEN NULL
             ELSE 6371.0 * 2 * ASIN(SQRT(
               POWER(SIN(RADIANS(config.Latitude - ${latitude!}) / 2), 2) +
@@ -75,7 +76,8 @@ export async function listSiteBranches(
               POWER(SIN(RADIANS(config.Longitude - ${longitude!}) / 2), 2)
             ))
           END`
-        : Prisma.sql`CAST(NULL AS FLOAT)`} AS DistanceKm
+          : Prisma.sql`CAST(NULL AS FLOAT)`
+      } AS DistanceKm
     FROM dbo.Branch branch
     LEFT JOIN dbo.SiteBranchConfig config
       ON config.Branch_ID = branch.RowID
@@ -101,23 +103,25 @@ export async function listSiteBranches(
 }
 
 export async function listAllSiteBranchConfigs() {
-  const rows = await prisma.$queryRaw<Array<{
-    Branch_ID: number;
-    BranchName: string;
-    BranchDesc: string | null;
-    BranchAddress: string | null;
-    MainBranch: boolean | null;
-    City_ID: number | null;
-    CityName: string | null;
-    SalePriceType_ID: number | null;
-    Latitude: number | null;
-    Longitude: number | null;
-    IsDefault: boolean | null;
-    IsActive: boolean | null;
-    Warehouse_ID: number | null;
-    WarehouseName: string | null;
-    IsConfigured: boolean;
-  }>>(Prisma.sql`
+  const rows = await prisma.$queryRaw<
+    Array<{
+      Branch_ID: number;
+      BranchName: string;
+      BranchDesc: string | null;
+      BranchAddress: string | null;
+      MainBranch: boolean | null;
+      City_ID: number | null;
+      CityName: string | null;
+      SalePriceType_ID: number | null;
+      Latitude: number | null;
+      Longitude: number | null;
+      IsDefault: boolean | null;
+      IsActive: boolean | null;
+      Warehouse_ID: number | null;
+      WarehouseName: string | null;
+      IsConfigured: boolean;
+    }>
+  >(Prisma.sql`
     SELECT
       branch.RowID AS Branch_ID,
       branch.RowName AS BranchName,
@@ -289,21 +293,23 @@ export async function saveSiteBranchConfig(input: {
 }
 
 export async function getAdminBranchOptions() {
-  const rows = await prisma.$queryRaw<Array<{
-    branchId: number;
-    branchName: string;
-    description: string | null;
-    cityId: bigint | null;
-    cityName: string | null;
-    provinceId: bigint | null;
-    salePriceTypeId: number | null;
-    latitude: number | null;
-    longitude: number | null;
-    isActive: boolean | null;
-    isDefault: boolean | null;
-    warehouseId: number | null;
-    warehouseName: string | null;
-  }>>(Prisma.sql`
+  const rows = await prisma.$queryRaw<
+    Array<{
+      branchId: number;
+      branchName: string;
+      description: string | null;
+      cityId: bigint | null;
+      cityName: string | null;
+      provinceId: bigint | null;
+      salePriceTypeId: number | null;
+      latitude: number | null;
+      longitude: number | null;
+      isActive: boolean | null;
+      isDefault: boolean | null;
+      warehouseId: number | null;
+      warehouseName: string | null;
+    }>
+  >(Prisma.sql`
     SELECT
       branch.RowID AS branchId,
       branch.RowName AS branchName,
@@ -346,12 +352,13 @@ export async function getAdminBranchOptions() {
   }));
 }
 
-
 export async function listActiveWarehouses(branchId: number) {
-  const rows = await prisma.$queryRaw<Array<{
-    id: number;
-    name: string;
-  }>>(Prisma.sql`
+  const rows = await prisma.$queryRaw<
+    Array<{
+      id: number;
+      name: string;
+    }>
+  >(Prisma.sql`
     SELECT RowID AS id, RowName AS name
     FROM dbo.Warehouse
     WHERE IsActive = 1

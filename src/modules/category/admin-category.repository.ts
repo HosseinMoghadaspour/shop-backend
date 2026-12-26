@@ -19,60 +19,68 @@ export async function findAdminCategories(filters: AdminCategoryFilters) {
         : {}),
     ...(filters.search
       ? {
-          AND: [{
-            OR: [
-            { RowName: { contains: filters.search } },
-            { RowCode: { contains: filters.search } },
-            ],
-          }],
+          AND: [
+            {
+              OR: [
+                { RowName: { contains: filters.search } },
+                { RowCode: { contains: filters.search } },
+              ],
+            },
+          ],
         }
       : {}),
   };
 
   const skip = (filters.page - 1) * filters.limit;
-  const [categories, total, hierarchyOverrides, categoryNames] = await Promise.all([
-    prisma.goodCategory.findMany({
-      where,
-      select: {
-        RowID: true,
-        RowCode: true,
-        RowName: true,
-        GoodCategory_ID: true,
-        IsActive: true,
-        IsShowInOnlineShop: true,
-        ShowOrder: true,
-        OnlineCategoryImage: true,
-        IconName: true,
-      },
-      orderBy: [{ ShowOrder: "asc" }, { RowName: "asc" }, { RowID: "asc" }],
-      skip,
-      take: filters.limit,
-    }),
-    prisma.goodCategory.count({ where }),
-    prisma.siteCategoryConfig.findMany({
-      select: { Category_ID: true, ParentCategory_ID: true },
-    }),
-    prisma.goodCategory.findMany({
-      select: { RowID: true, RowName: true },
-    }),
-  ]);
+  const [categories, total, hierarchyOverrides, categoryNames] =
+    await Promise.all([
+      prisma.goodCategory.findMany({
+        where,
+        select: {
+          RowID: true,
+          RowCode: true,
+          RowName: true,
+          GoodCategory_ID: true,
+          IsActive: true,
+          IsShowInOnlineShop: true,
+          ShowOrder: true,
+          OnlineCategoryImage: true,
+          IconName: true,
+        },
+        orderBy: [{ ShowOrder: "asc" }, { RowName: "asc" }, { RowID: "asc" }],
+        skip,
+        take: filters.limit,
+      }),
+      prisma.goodCategory.count({ where }),
+      prisma.siteCategoryConfig.findMany({
+        select: { Category_ID: true, ParentCategory_ID: true },
+      }),
+      prisma.goodCategory.findMany({
+        select: { RowID: true, RowName: true },
+      }),
+    ]);
 
   const overrideMap = new Map(
-    hierarchyOverrides.map((item) => [item.Category_ID, item.ParentCategory_ID]),
+    hierarchyOverrides.map((item) => [
+      item.Category_ID,
+      item.ParentCategory_ID,
+    ]),
   );
-  const nameMap = new Map(categoryNames.map((item) => [item.RowID, item.RowName]));
+  const nameMap = new Map(
+    categoryNames.map((item) => [item.RowID, item.RowName]),
+  );
 
   return {
     items: categories.map((category) => {
       const parentId = overrideMap.has(category.RowID)
-        ? overrideMap.get(category.RowID) ?? null
+        ? (overrideMap.get(category.RowID) ?? null)
         : category.GoodCategory_ID;
       return {
         id: category.RowID,
         code: category.RowCode,
         name: category.RowName,
         parentId,
-        parentName: parentId ? nameMap.get(parentId) ?? null : null,
+        parentName: parentId ? (nameMap.get(parentId) ?? null) : null,
         isActive: category.IsActive,
         isVisible: category.IsShowInOnlineShop ?? false,
         sortOrder: category.ShowOrder ?? 0,
@@ -113,7 +121,10 @@ export async function updateCategoryVisibility(id: number, isVisible: boolean) {
   };
 }
 
-export async function updateCategoryDisplayOrder(id: number, sortOrder: number) {
+export async function updateCategoryDisplayOrder(
+  id: number,
+  sortOrder: number,
+) {
   const existing = await prisma.goodCategory.findUnique({
     where: { RowID: id },
     select: { RowID: true },
@@ -150,7 +161,10 @@ export async function updateCategoryIcon(id: number, iconName: string | null) {
   return { id: category.RowID, iconName: category.IconName };
 }
 
-export async function updateCategoryParent(id: number, parentId: number | null) {
+export async function updateCategoryParent(
+  id: number,
+  parentId: number | null,
+) {
   const categories = await prisma.goodCategory.findMany({
     where: { IsActive: true },
     select: { RowID: true, RowName: true, GoodCategory_ID: true },
@@ -167,13 +181,17 @@ export async function updateCategoryParent(id: number, parentId: number | null) 
   const overrides = await prisma.siteCategoryConfig.findMany({
     select: { Category_ID: true, ParentCategory_ID: true },
   });
-  const overrideMap = new Map(overrides.map((item) => [item.Category_ID, item.ParentCategory_ID]));
-  const parentMap = new Map(categories.map((item) => [
-    item.RowID,
-    overrideMap.has(item.RowID)
-      ? overrideMap.get(item.RowID) ?? null
-      : item.GoodCategory_ID ?? null,
-  ]));
+  const overrideMap = new Map(
+    overrides.map((item) => [item.Category_ID, item.ParentCategory_ID]),
+  );
+  const parentMap = new Map(
+    categories.map((item) => [
+      item.RowID,
+      overrideMap.has(item.RowID)
+        ? (overrideMap.get(item.RowID) ?? null)
+        : (item.GoodCategory_ID ?? null),
+    ]),
+  );
 
   let cursor = parentId;
   const visited = new Set<number>();
@@ -186,7 +204,11 @@ export async function updateCategoryParent(id: number, parentId: number | null) 
 
   await prisma.siteCategoryConfig.upsert({
     where: { Category_ID: id },
-    create: { Category_ID: id, ParentCategory_ID: parentId, UpdatedAt: new Date() },
+    create: {
+      Category_ID: id,
+      ParentCategory_ID: parentId,
+      UpdatedAt: new Date(),
+    },
     update: { ParentCategory_ID: parentId, UpdatedAt: new Date() },
   });
 
@@ -195,7 +217,11 @@ export async function updateCategoryParent(id: number, parentId: number | null) 
     category: {
       id,
       parentId,
-      parentName: parentId === null ? null : categories.find((item) => item.RowID === parentId)?.RowName ?? null,
+      parentName:
+        parentId === null
+          ? null
+          : (categories.find((item) => item.RowID === parentId)?.RowName ??
+            null),
     },
   };
 }

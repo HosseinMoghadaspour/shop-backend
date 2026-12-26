@@ -2,6 +2,7 @@ import type { ProductPricing } from "./price.types.js";
 import {
   findBranchPrices,
   findDiscountGroupBranchPrices,
+  findMainBranch,
   type DiscountGroupBranchPriceRecord,
 } from "./price.repository.js";
 
@@ -59,8 +60,7 @@ function resolveDiscountGroupBranchPrice(
 
   const discountPercent = toFiniteNumber(record.discountPercent);
   if (discountPercent != null && discountPercent !== 0) {
-    const discountedPrice =
-      salePrice - (salePrice * discountPercent) / 100;
+    const discountedPrice = salePrice - (salePrice * discountPercent) / 100;
     return {
       salePrice: roundMoney(Math.max(0, discountedPrice)),
       consumerPrice,
@@ -117,6 +117,17 @@ function buildPricing(
   };
 }
 
+export async function resolveStorefrontBranchId(
+  branchId?: number,
+): Promise<number | undefined> {
+  if (branchId != null && Number.isSafeInteger(branchId) && branchId > 0) {
+    return branchId;
+  }
+
+  const mainBranch = await findMainBranch();
+  return mainBranch?.id;
+}
+
 /**
  * Storefront products are selected by branchId.
  *
@@ -136,7 +147,9 @@ export async function resolveProductsPricing(
   if (products.length === 0) return new Map();
 
   const branchId =
-    options.branchId != null && Number.isSafeInteger(options.branchId) && options.branchId > 0
+    options.branchId != null &&
+    Number.isSafeInteger(options.branchId) &&
+    options.branchId > 0
       ? options.branchId
       : null;
 

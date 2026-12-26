@@ -5,7 +5,10 @@ import {
   listAddress,
   listMyAddresses,
 } from "./locations.controller.js";
-import { requireAuth, requireShopAuth } from "../../middleware/auth.middleware.js";
+import {
+  requireAuth,
+  requireShopAuth,
+} from "../../middleware/auth.middleware.js";
 import { createMyDeliveryAddress } from "./address-write.controller.js";
 
 export const locationsRoutes = new Hono();

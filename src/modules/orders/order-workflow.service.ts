@@ -21,7 +21,11 @@ export async function setAdminShippingQuote(
       select: { Status: true },
     });
     if (!workflow) return { kind: "not-found" as const };
-    if (workflow.Status !== ORDER_WORKFLOW_STATUS.WAITING_SHIPPING_QUOTE) {
+    const canSetQuote =
+      workflow.Status === ORDER_WORKFLOW_STATUS.WAITING_SHIPPING_QUOTE ||
+      workflow.Status === ORDER_WORKFLOW_STATUS.WAITING_CUSTOMER_CONFIRMATION ||
+      workflow.Status === ORDER_WORKFLOW_STATUS.CUSTOMER_REJECTED;
+    if (!canSetQuote) {
       return { kind: "invalid-status" as const };
     }
     const order = await tx.orderH.findUnique({
@@ -37,12 +41,23 @@ export async function setAdminShippingQuote(
       shippingCost;
 
     const changed = await tx.siteOrderWorkflow.updateMany({
-      where: { OrderH_ID: orderId, Status: ORDER_WORKFLOW_STATUS.WAITING_SHIPPING_QUOTE },
+      where: {
+        OrderH_ID: orderId,
+        Status: {
+          in: [
+            ORDER_WORKFLOW_STATUS.WAITING_SHIPPING_QUOTE,
+            ORDER_WORKFLOW_STATUS.WAITING_CUSTOMER_CONFIRMATION,
+            ORDER_WORKFLOW_STATUS.CUSTOMER_REJECTED,
+          ],
+        },
+      },
       data: {
         Status: ORDER_WORKFLOW_STATUS.WAITING_CUSTOMER_CONFIRMATION,
         ShippingCost: shippingCost,
         AdminNote: adminNote?.trim() || null,
         QuoteExpiresAt: expiresAt ?? null,
+        CustomerAcceptedAt: null,
+        CustomerRejectedAt: null,
         UpdatedAt: new Date(),
       },
     });
@@ -73,10 +88,15 @@ export async function confirmCustomerOrderTotal(
       select: { Status: true, QuoteExpiresAt: true },
     });
     if (!workflow) return { kind: "not-found" as const };
-    if (workflow.Status !== ORDER_WORKFLOW_STATUS.WAITING_CUSTOMER_CONFIRMATION) {
+    if (
+      workflow.Status !== ORDER_WORKFLOW_STATUS.WAITING_CUSTOMER_CONFIRMATION
+    ) {
       return { kind: "invalid-status" as const };
     }
-    if (workflow.QuoteExpiresAt && workflow.QuoteExpiresAt.getTime() < Date.now()) {
+    if (
+      workflow.QuoteExpiresAt &&
+      workflow.QuoteExpiresAt.getTime() < Date.now()
+    ) {
       return { kind: "expired" as const };
     }
 
@@ -86,10 +106,18 @@ export async function confirmCustomerOrderTotal(
         Status: ORDER_WORKFLOW_STATUS.WAITING_CUSTOMER_CONFIRMATION,
       },
       data: accepted
-        ? { Status: ORDER_WORKFLOW_STATUS.WAITING_PAYMENT, CustomerAcceptedAt: new Date(), UpdatedAt: new Date() }
-        : { Status: ORDER_WORKFLOW_STATUS.CUSTOMER_REJECTED, CustomerRejectedAt: new Date(), UpdatedAt: new Date() },
+        ? {
+            Status: ORDER_WORKFLOW_STATUS.WAITING_PAYMENT,
+            CustomerAcceptedAt: new Date(),
+            UpdatedAt: new Date(),
+          }
+        : {
+            Status: ORDER_WORKFLOW_STATUS.CUSTOMER_REJECTED,
+            CustomerRejectedAt: new Date(),
+            UpdatedAt: new Date(),
+          },
     });
     if (updated.count !== 1) return { kind: "invalid-status" as const };
-    return { kind: accepted ? "accepted" as const : "rejected" as const };
+    return { kind: accepted ? ("accepted" as const) : ("rejected" as const) };
   });
 }

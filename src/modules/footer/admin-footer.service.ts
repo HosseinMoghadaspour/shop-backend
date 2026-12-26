@@ -1,4 +1,3 @@
-
 import { prisma } from "../../lib/prisma.js";
 import type { Footer } from "./footer.types.js";
 

@@ -8,9 +8,20 @@ import {
   findBestSellingProductIds,
   type ProductFilters,
 } from "./product.repository.js";
+import { resolveStorefrontBranchId } from "../pricing/price.service.js";
+
+type PriceOptions = Pick<ProductFilters, "branchId" | "salePriceTypeId">;
+
+async function withStorefrontBranch(
+  options: PriceOptions = {},
+): Promise<PriceOptions> {
+  const branchId = await resolveStorefrontBranchId(options.branchId);
+  return { ...options, branchId };
+}
 
 export async function getProducts(filters: ProductFilters) {
-  const result = await findProducts(filters);
+  const branchId = await resolveStorefrontBranchId(filters.branchId);
+  const result = await findProducts({ ...filters, branchId });
   return {
     items: result.items,
     pagination: {
@@ -22,32 +33,44 @@ export async function getProducts(filters: ProductFilters) {
   };
 }
 
-export function getProductById(id: number, options: Pick<ProductFilters, "branchId" | "salePriceTypeId"> = {}) {
-  return findProductById(id, options);
+export async function getProductById(id: number, options: PriceOptions = {}) {
+  return findProductById(id, await withStorefrontBranch(options));
 }
 
-export function getSimilarProducts(id: number, limit = 10, options: Pick<ProductFilters, "branchId" | "salePriceTypeId"> = {}) {
-  return findSimilarProducts(id, limit, options);
+export async function getSimilarProducts(
+  id: number,
+  limit = 10,
+  options: PriceOptions = {},
+) {
+  return findSimilarProducts(id, limit, await withStorefrontBranch(options));
 }
 
-export function getProductByCode(code: string, options: Pick<ProductFilters, "branchId" | "salePriceTypeId"> = {}) {
-  return findProductByCode(code, options);
+export async function getProductByCode(
+  code: string,
+  options: PriceOptions = {},
+) {
+  return findProductByCode(code, await withStorefrontBranch(options));
 }
 
-export function getAmazingProducts(limit = 12, options: Pick<ProductFilters, "branchId" | "salePriceTypeId"> = {}) {
-  return findAmazingProducts(limit, options);
+export async function getAmazingProducts(
+  limit = 12,
+  options: PriceOptions = {},
+) {
+  return findAmazingProducts(limit, await withStorefrontBranch(options));
 }
 
-export function getNewProducts(limit = 12, options: Pick<ProductFilters, "branchId" | "salePriceTypeId"> = {}) {
-  return findNewProducts(limit, options);
+export async function getNewProducts(limit = 12, options: PriceOptions = {}) {
+  return findNewProducts(limit, await withStorefrontBranch(options));
 }
-
 
 export async function getBestSellingProducts(
   limit = 12,
-  options: Pick<ProductFilters, "branchId" | "salePriceTypeId"> = {},
+  options: PriceOptions = {},
 ) {
+  const resolvedOptions = await withStorefrontBranch(options);
   const ids = await findBestSellingProductIds(limit);
-  const products = await Promise.all(ids.map((id) => findProductById(id, options)));
+  const products = await Promise.all(
+    ids.map((id) => findProductById(id, resolvedOptions)),
+  );
   return products.filter((product) => product !== null);
 }

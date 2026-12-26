@@ -59,7 +59,10 @@ export async function createCustomerOrderRequest(
   }
 }
 
-export async function findCustomerOrderRequests(orderId: number, personId: number) {
+export async function findCustomerOrderRequests(
+  orderId: number,
+  personId: number,
+) {
   const order = await prisma.orderH.findFirst({
     where: {
       RowID: BigInt(orderId),
@@ -85,7 +88,11 @@ export async function findCustomerOrderRequests(orderId: number, personId: numbe
   });
 }
 
-export async function findAdminOrderRequests(page: number, limit: number, status?: number) {
+export async function findAdminOrderRequests(
+  page: number,
+  limit: number,
+  status?: number,
+) {
   const where: Prisma.SiteOrderRequestWhereInput = status
     ? { Status: status }
     : {};

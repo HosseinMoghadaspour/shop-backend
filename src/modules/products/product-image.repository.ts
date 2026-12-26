@@ -31,10 +31,7 @@ export async function findProductImages(
       Good_ID: goodId,
     },
     select: productImageSelect,
-    orderBy: [
-      { DefaultImage: "desc" },
-      { RowID: "asc" },
-    ],
+    orderBy: [{ DefaultImage: "desc" }, { RowID: "asc" }],
   });
 
   return images.map(mapImage);
@@ -54,10 +51,7 @@ export async function findProductImagesMap(
       Good_ID: { in: goodIds },
     },
     select: productImageSelect,
-    orderBy: [
-      { DefaultImage: "desc" },
-      { RowID: "asc" },
-    ],
+    orderBy: [{ DefaultImage: "desc" }, { RowID: "asc" }],
   });
 
   for (const image of images) {

@@ -1,52 +1,69 @@
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 
-export async function findAdminOrders(page: number, limit: number, search?: string) {
-  const numericSearch = search && /^\d+$/.test(search) ? BigInt(search) : undefined;
-  const where: Prisma.OrderHWhereInput = numericSearch ? { DocNo: numericSearch } : {};
-  const [orders, total, deliveryStatuses, paymentStatuses, sendStatuses] = await Promise.all([
-    prisma.orderH.findMany({
-      where,
-      orderBy: { RowID: "desc" },
-      skip: (page - 1) * limit,
-      take: limit,
-      select: {
-        RowID: true,
-        DocNo: true,
-        FDate: true,
-        TotalPrice: true,
-        DiscountPrice: true,
-        TaxPrice: true,
-        PayablePrice: true,
-        ShippingCost: true,
-        SiteOrderWorkflow: { select: { Status: true, ShippingCost: true, AdminNote: true, QuoteExpiresAt: true } },
-        Person_ID: true,
-        Fix_OrderDeliveryStatus_ID: true,
-        Fix_OrderSendID: true,
-        Fix_OrderPaymentConfirmationStatus_ID: true,
-        Fix_OrderPaymentMethod_ID: true,
-        OrderStatus: true,
-        Person: { select: { RowID: true, MobileNumber: true } },
-        Fix_OrderDeliveryStatus: { select: { RowID: true, RowName: true } },
-        Fix_OrderSendMethod: { select: { RowID: true, RowName: true } },
-        Fix_OrderPaymentConfirmationStatus: { select: { RowID: true, RowName: true } },
-        Fix_OrderPaymentMethod: { select: { RowID: true, RowName: true } },
-      },
-    }),
-    prisma.orderH.count({ where }),
-    prisma.fix_OrderDeliveryStatus.findMany({
-      orderBy: { RowID: "asc" },
-      select: { RowID: true, RowName: true, RowDesc: true },
-    }),
-    prisma.fix_OrderPaymentConfirmationStatus.findMany({
-      orderBy: { RowID: "asc" },
-      select: { RowID: true, RowName: true, RowDesc: true },
-    }),
-    prisma.fix_OrderSendMethod.findMany({
-      orderBy: { RowID: "asc" },
-      select: { RowID: true, RowName: true },
-    }),
-  ]);
+export async function findAdminOrders(
+  page: number,
+  limit: number,
+  search?: string,
+) {
+  const numericSearch =
+    search && /^\d+$/.test(search) ? BigInt(search) : undefined;
+  const where: Prisma.OrderHWhereInput = numericSearch
+    ? { DocNo: numericSearch }
+    : {};
+  const [orders, total, deliveryStatuses, paymentStatuses, sendStatuses] =
+    await Promise.all([
+      prisma.orderH.findMany({
+        where,
+        orderBy: { RowID: "desc" },
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          RowID: true,
+          DocNo: true,
+          FDate: true,
+          TotalPrice: true,
+          DiscountPrice: true,
+          TaxPrice: true,
+          PayablePrice: true,
+          ShippingCost: true,
+          SiteOrderWorkflow: {
+            select: {
+              Status: true,
+              ShippingCost: true,
+              AdminNote: true,
+              QuoteExpiresAt: true,
+            },
+          },
+          Person_ID: true,
+          Fix_OrderDeliveryStatus_ID: true,
+          Fix_OrderSendID: true,
+          Fix_OrderPaymentConfirmationStatus_ID: true,
+          Fix_OrderPaymentMethod_ID: true,
+          OrderStatus: true,
+          Person: { select: { RowID: true, MobileNumber: true } },
+          Fix_OrderDeliveryStatus: { select: { RowID: true, RowName: true } },
+          Fix_OrderSendMethod: { select: { RowID: true, RowName: true } },
+          Fix_OrderPaymentConfirmationStatus: {
+            select: { RowID: true, RowName: true },
+          },
+          Fix_OrderPaymentMethod: { select: { RowID: true, RowName: true } },
+        },
+      }),
+      prisma.orderH.count({ where }),
+      prisma.fix_OrderDeliveryStatus.findMany({
+        orderBy: { RowID: "asc" },
+        select: { RowID: true, RowName: true, RowDesc: true },
+      }),
+      prisma.fix_OrderPaymentConfirmationStatus.findMany({
+        orderBy: { RowID: "asc" },
+        select: { RowID: true, RowName: true, RowDesc: true },
+      }),
+      prisma.fix_OrderSendMethod.findMany({
+        orderBy: { RowID: "asc" },
+        select: { RowID: true, RowName: true },
+      }),
+    ]);
 
   return {
     items: orders.map((order) => ({
@@ -58,12 +75,14 @@ export async function findAdminOrders(page: number, limit: number, search?: stri
       taxPrice: order.TaxPrice,
       payablePrice: order.PayablePrice,
       shippingCost: order.ShippingCost,
-      workflow: order.SiteOrderWorkflow ? {
-        status: order.SiteOrderWorkflow.Status,
-        shippingCost: order.SiteOrderWorkflow.ShippingCost,
-        adminNote: order.SiteOrderWorkflow.AdminNote,
-        quoteExpiresAt: order.SiteOrderWorkflow.QuoteExpiresAt,
-      } : null,
+      workflow: order.SiteOrderWorkflow
+        ? {
+            status: order.SiteOrderWorkflow.Status,
+            shippingCost: order.SiteOrderWorkflow.ShippingCost,
+            adminNote: order.SiteOrderWorkflow.AdminNote,
+            quoteExpiresAt: order.SiteOrderWorkflow.QuoteExpiresAt,
+          }
+        : null,
       customerId: order.Person_ID,
       customerMobile: order.Person?.MobileNumber ?? null,
       deliveryStatusId: order.Fix_OrderDeliveryStatus_ID,
@@ -71,7 +90,8 @@ export async function findAdminOrders(page: number, limit: number, search?: stri
       sendStatusId: order.Fix_OrderSendID,
       sendStatusName: order.Fix_OrderSendMethod?.RowName ?? "نامشخص",
       paymentStatusId: order.Fix_OrderPaymentConfirmationStatus_ID,
-      paymentStatusName: order.Fix_OrderPaymentConfirmationStatus?.RowName ?? "نامشخص",
+      paymentStatusName:
+        order.Fix_OrderPaymentConfirmationStatus?.RowName ?? "نامشخص",
       paymentMethodName: order.Fix_OrderPaymentMethod?.RowName ?? "نامشخص",
       orderStatus: order.OrderStatus,
     })),
@@ -101,7 +121,15 @@ export async function findAdminOrderById(id: number) {
       TaxPrice: true,
       PayablePrice: true,
       ShippingCost: true,
-      SiteOrderWorkflow: { select: { Status: true, ShippingCost: true, AdminNote: true, QuoteExpiresAt: true, CustomerAcceptedAt: true } },
+      SiteOrderWorkflow: {
+        select: {
+          Status: true,
+          ShippingCost: true,
+          AdminNote: true,
+          QuoteExpiresAt: true,
+          CustomerAcceptedAt: true,
+        },
+      },
       OrderStatus: true,
       RowDesc: true,
       Person_ID: true,
@@ -122,7 +150,9 @@ export async function findAdminOrderById(id: number) {
       },
       Fix_OrderDeliveryStatus: { select: { RowID: true, RowName: true } },
       Fix_OrderSendMethod: { select: { RowID: true, RowName: true } },
-      Fix_OrderPaymentConfirmationStatus: { select: { RowID: true, RowName: true } },
+      Fix_OrderPaymentConfirmationStatus: {
+        select: { RowID: true, RowName: true },
+      },
       Fix_OrderPaymentMethod: { select: { RowID: true, RowName: true } },
       orderDetails: {
         where: { InputValue: 0 },
@@ -149,28 +179,33 @@ export async function findAdminOrderById(id: number) {
     payablePrice: order.PayablePrice,
     orderStatus: order.OrderStatus,
     shippingCost: order.ShippingCost,
-    workflow: order.SiteOrderWorkflow ? {
-      status: order.SiteOrderWorkflow.Status,
-      shippingCost: order.SiteOrderWorkflow.ShippingCost,
-      adminNote: order.SiteOrderWorkflow.AdminNote,
-      quoteExpiresAt: order.SiteOrderWorkflow.QuoteExpiresAt,
-      customerAcceptedAt: order.SiteOrderWorkflow.CustomerAcceptedAt,
-    } : null,
+    workflow: order.SiteOrderWorkflow
+      ? {
+          status: order.SiteOrderWorkflow.Status,
+          shippingCost: order.SiteOrderWorkflow.ShippingCost,
+          adminNote: order.SiteOrderWorkflow.AdminNote,
+          quoteExpiresAt: order.SiteOrderWorkflow.QuoteExpiresAt,
+          customerAcceptedAt: order.SiteOrderWorkflow.CustomerAcceptedAt,
+        }
+      : null,
     note: order.RowDesc,
     customerId: order.Person_ID,
     customerMobile: order.Person?.MobileNumber ?? null,
-    address: order.OrderDeliveryAddress ? {
-      recipient: order.OrderDeliveryAddress.DeliverToName,
-      mobile: order.OrderDeliveryAddress.DeliverToMobileNumber,
-      postalCode: order.OrderDeliveryAddress.PostalCode,
-      address: order.OrderDeliveryAddress.Adrs,
-    } : null,
+    address: order.OrderDeliveryAddress
+      ? {
+          recipient: order.OrderDeliveryAddress.DeliverToName,
+          mobile: order.OrderDeliveryAddress.DeliverToMobileNumber,
+          postalCode: order.OrderDeliveryAddress.PostalCode,
+          address: order.OrderDeliveryAddress.Adrs,
+        }
+      : null,
     deliveryStatusId: order.Fix_OrderDeliveryStatus_ID,
     deliveryStatusName: order.Fix_OrderDeliveryStatus?.RowName ?? "نامشخص",
     sendStatusId: order.Fix_OrderSendID,
     sendStatusName: order.Fix_OrderSendMethod?.RowName ?? "نامشخص",
     paymentStatusId: order.Fix_OrderPaymentConfirmationStatus_ID,
-    paymentStatusName: order.Fix_OrderPaymentConfirmationStatus?.RowName ?? "نامشخص",
+    paymentStatusName:
+      order.Fix_OrderPaymentConfirmationStatus?.RowName ?? "نامشخص",
     paymentMethodName: order.Fix_OrderPaymentMethod?.RowName ?? "نامشخص",
     items: order.orderDetails.map((item) => ({
       id: Number(item.RowID),
@@ -193,7 +228,11 @@ export async function updateAdminOrderStatuses(
   return prisma.$transaction(async (tx) => {
     const order = await tx.orderH.findUnique({
       where: { RowID: BigInt(id) },
-      select: { RowID: true },
+      select: {
+        RowID: true,
+        Fix_OrderPaymentConfirmationStatus_ID: true,
+        SiteOrderWorkflow: { select: { Status: true } },
+      },
     });
     if (!order) return { kind: "not-found" as const };
 
@@ -217,6 +256,17 @@ export async function updateAdminOrderStatuses(
     }
 
     if (paymentStatusId !== undefined) {
+      const paidOrDocumented =
+        order.Fix_OrderPaymentConfirmationStatus_ID === 3 ||
+        order.SiteOrderWorkflow?.Status === 4;
+
+      if (
+        paidOrDocumented &&
+        paymentStatusId !== order.Fix_OrderPaymentConfirmationStatus_ID
+      ) {
+        return { kind: "payment-locked" as const };
+      }
+
       const status = await tx.fix_OrderPaymentConfirmationStatus.findUnique({
         where: { RowID: paymentStatusId },
         select: { RowID: true },

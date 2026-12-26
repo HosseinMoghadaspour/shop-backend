@@ -13,9 +13,9 @@ pnpm dev
 
 سپس آدرس‌های زیر در دسترس هستند:
 
-- Swagger UI: `http://localhost:3002/api-docs` (یا پورتی که در متغیر `PORT` تنظیم شده)
-- فایل OpenAPI: `http://localhost:3002/openapi.json`
-- Health check: `http://localhost:3002/health`
+- Swagger UI: `http://localhost:<PORT>/api-docs` (مقدار `PORT` در `.env`؛ مثلاً 3000 یا 4004)
+- فایل OpenAPI: `http://localhost:<PORT>/openapi.json`
+- Health check: `http://localhost:<PORT>/health`
 
 ## احراز هویت در Swagger
 

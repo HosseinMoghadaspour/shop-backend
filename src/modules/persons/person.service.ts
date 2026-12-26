@@ -9,10 +9,7 @@ import {
   updateActiveStatus,
 } from "./person.repository.js";
 
-import type {
-  CreatePersonInput,
-  UpdatePersonInput,
-} from "./person.schema.js";
+import type { CreatePersonInput, UpdatePersonInput } from "./person.schema.js";
 
 export async function getPersons(params: {
   page: number;
@@ -20,12 +17,7 @@ export async function getPersons(params: {
   search?: string;
   isActive?: boolean;
 }) {
-  const {
-    page,
-    limit,
-    search,
-    isActive,
-  } = params;
+  const { page, limit, search, isActive } = params;
 
   const skip = (page - 1) * limit;
 
@@ -63,16 +55,11 @@ export async function getPersonByCode(code: string) {
   return findByCode(code);
 }
 
-export async function createPerson(
-  data: CreatePersonInput,
-) {
+export async function createPerson(data: CreatePersonInput) {
   return create(data);
 }
 
-export async function updatePerson(
-  id: number,
-  data: UpdatePersonInput,
-) {
+export async function updatePerson(id: number, data: UpdatePersonInput) {
   return update(id, data);
 }
 

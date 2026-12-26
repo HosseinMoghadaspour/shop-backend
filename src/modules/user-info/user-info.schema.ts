@@ -1,186 +1,94 @@
 import { z } from "zod";
 
 export const createUserInfoSchema = z.object({
-  RowName: z
-    .string()
-    .max(100)
-    .optional(),
+  RowName: z.string().trim().min(1).max(100),
 
-  UserLoginName: z
-    .string()
-    .max(50)
-    .optional(),
+  UserLoginName: z.string().trim().min(1).max(50),
 
-  UserPermits_Menues: z
-    .string()
-    .max(400)
-    .optional(),
+  UserLoginPassword: z.string().min(1).max(255).optional(),
 
-  UserPermits_INSERT: z
-    .string()
-    .max(400)
-    .optional(),
+  UserPermits_Menues: z.string().max(400).optional(),
 
-  UserPermits_UPDATE: z
-    .string()
-    .max(400)
-    .optional(),
+  UserPermits_INSERT: z.string().max(400).optional(),
 
-  UserPermits_DELETE: z
-    .string()
-    .max(400)
-    .optional(),
+  UserPermits_UPDATE: z.string().max(400).optional(),
 
-  UserPermits_Special: z
-    .string()
-    .max(400)
-    .optional(),
+  UserPermits_DELETE: z.string().max(400).optional(),
 
-  NationalCode: z
-    .string()
-    .max(200)
-    .optional(),
+  UserPermits_Special: z.string().max(400).optional(),
 
-  FatherName: z
-    .string()
-    .max(100)
-    .optional(),
+  NationalCode: z.string().max(200).optional(),
 
-  Mobile: z
-    .string()
-    .max(200)
-    .optional(),
+  FatherName: z.string().max(100).optional(),
 
-  Phone: z
-    .string()
-    .max(200)
-    .optional(),
+  Mobile: z.string().max(200).optional(),
 
-  Address: z
-    .string()
-    .max(500)
-    .optional(),
+  Phone: z.string().max(200).optional(),
 
-  FDate: z
-    .string()
-    .max(10)
-    .optional(),
+  Address: z.string().max(500).optional(),
 
-  Mdate: z
-    .coerce
-    .date()
-    .optional(),
+  FDate: z.string().max(10).optional(),
 
-  IsAdmin: z
-    .boolean()
-    .optional()
-    .default(false),
+  Mdate: z.coerce.date().optional(),
 
-  IsActive: z
-    .boolean()
-    .optional()
-    .default(true),
+  IsAdmin: z.boolean().optional().default(false),
 
-  RowDesc: z
-    .string()
-    .max(500)
-    .optional(),
+  IsActive: z.boolean().optional().default(true),
 
-  UniqueIdentifierValue: z
-    .uuid()
-    .optional(),
+  RowDesc: z.string().max(500).optional(),
 
-  Reversion: z
-    .number()
-    .int()
-    .optional(),
+  UniqueIdentifierValue: z.uuid().optional(),
 
-  IsCashier: z
-    .boolean()
-    .optional()
-    .default(false),
+  Reversion: z.number().int().optional(),
 
-  ServerRowID: z
-    .number()
-    .int()
-    .optional(),
+  IsCashier: z.boolean().optional().default(false),
 
-  ClientRowID: z
-    .number()
-    .int()
-    .optional(),
+  ServerRowID: z.number().int().optional(),
 
-  BranchID: z
-    .number()
-    .int()
-    .optional(),
+  ClientRowID: z.number().int().optional(),
 
-  AdminSite: z
-    .boolean()
-    .optional()
-    .default(false),
+  BranchID: z.number().int().optional(),
+
+  AdminSite: z.boolean().optional().default(false),
 });
-
 
 export const updateUserInfoSchema = createUserInfoSchema
   .omit({
     UniqueIdentifierValue: true,
   })
-  .partial();
-
+  .partial()
+  .extend({
+    // Re-declare fields that have defaults in the create schema so partial
+    // updates do not overwrite existing values with those defaults.
+    IsAdmin: z.boolean().optional(),
+    IsActive: z.boolean().optional(),
+    IsCashier: z.boolean().optional(),
+    AdminSite: z.boolean().optional(),
+  });
 
 export const userIdParamSchema = z.object({
-  id: z.coerce
-    .number()
-    .int()
-    .positive(),
+  id: z.coerce.number().int().positive(),
 });
 
-
 export const userListQuerySchema = z.object({
-  page: z.coerce
-    .number()
-    .int()
-    .positive()
-    .default(1),
+  page: z.coerce.number().int().positive().default(1),
 
-  limit: z.coerce
-    .number()
-    .int()
-    .positive()
-    .max(100)
-    .default(20),
+  limit: z.coerce.number().int().positive().max(100).default(20),
 
-  search: z
-    .string()
-    .trim()
-    .optional(),
+  search: z.string().trim().optional(),
 
   isActive: z
     .enum(["true", "false"])
     .transform((value) => value === "true")
     .optional(),
 
-  branchId: z.coerce
-    .number()
-    .int()
-    .positive()
-    .optional(),
+  branchId: z.coerce.number().int().positive().optional(),
 });
 
+export type CreateUserInput = z.infer<typeof createUserInfoSchema>;
 
-export type CreateUserInput = z.infer<
-  typeof createUserInfoSchema
->;
+export type UpdateUserInput = z.infer<typeof updateUserInfoSchema>;
 
-export type UpdateUserInput = z.infer<
-  typeof updateUserInfoSchema
->;
+export type UserIdParam = z.infer<typeof userIdParamSchema>;
 
-export type UserIdParam = z.infer<
-  typeof userIdParamSchema
->;
-
-export type UserListQuery = z.infer<
-  typeof userListQuerySchema
->;
+export type UserListQuery = z.infer<typeof userListQuerySchema>;

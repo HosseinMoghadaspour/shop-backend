@@ -1,15 +1,12 @@
 import type { Context } from "hono";
-import {
-  getCategoryById,
-  getCategoryTree
-} from "./category.service.js";
+import { getCategoryById, getCategoryTree } from "./category.service.js";
 
 export async function listCategories(c: Context) {
   const categories = await getCategoryTree();
 
   return c.json({
     success: true,
-    data: categories
+    data: categories,
   });
 }
 
@@ -22,10 +19,10 @@ export async function showCategory(c: Context) {
         success: false,
         error: {
           code: "INVALID_CATEGORY_ID",
-          message: "شناسه دسته‌بندی نامعتبر است"
-        }
+          message: "شناسه دسته‌بندی نامعتبر است",
+        },
       },
-      400
+      400,
     );
   }
 
@@ -37,15 +34,15 @@ export async function showCategory(c: Context) {
         success: false,
         error: {
           code: "CATEGORY_NOT_FOUND",
-          message: "دسته‌بندی پیدا نشد"
-        }
+          message: "دسته‌بندی پیدا نشد",
+        },
       },
-      404
+      404,
     );
   }
 
   return c.json({
     success: true,
-    data: category
+    data: category,
   });
 }

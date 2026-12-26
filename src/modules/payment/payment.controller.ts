@@ -18,10 +18,7 @@ export async function paymentMethods(c: Context) {
       data: methods,
     });
   } catch (error) {
-    console.error(
-      "GET /payment/methods error:",
-      error,
-    );
+    console.error("GET /payment/methods error:", error);
 
     return c.json(
       {
@@ -47,26 +44,20 @@ export async function paymentMethodDetail(c: Context) {
       );
     }
 
-    const method =
-      await getActivePaymentMethod(id);
+    const method = await getActivePaymentMethod(id);
 
     return c.json({
       success: true,
       data: method,
     });
   } catch (error) {
-    console.error(
-      "GET /payment/methods/:id error:",
-      error,
-    );
+    console.error("GET /payment/methods/:id error:", error);
 
     return c.json(
       {
         success: false,
         message:
-          error instanceof Error
-            ? error.message
-            : "روش پرداخت پیدا نشد.",
+          error instanceof Error ? error.message : "روش پرداخت پیدا نشد.",
       },
       404,
     );
@@ -82,10 +73,7 @@ export async function paymentStatuses(c: Context) {
       data: statuses,
     });
   } catch (error) {
-    console.error(
-      "GET /payment/statuses error:",
-      error,
-    );
+    console.error("GET /payment/statuses error:", error);
 
     return c.json(
       {
@@ -118,18 +106,13 @@ export async function paymentStatusDetail(c: Context) {
       data: status,
     });
   } catch (error) {
-    console.error(
-      "GET /payment/statuses/:id error:",
-      error,
-    );
+    console.error("GET /payment/statuses/:id error:", error);
 
     return c.json(
       {
         success: false,
         message:
-          error instanceof Error
-            ? error.message
-            : "وضعیت پرداخت پیدا نشد.",
+          error instanceof Error ? error.message : "وضعیت پرداخت پیدا نشد.",
       },
       404,
     );
@@ -176,10 +159,7 @@ export async function startOrderPayment(c: Context) {
       );
     }
 
-    const result = await startPayment(
-      customer.RowID,
-      orderId,
-    );
+    const result = await startPayment(customer.RowID, orderId);
 
     return c.json({
       success: true,
@@ -187,18 +167,12 @@ export async function startOrderPayment(c: Context) {
       data: result,
     });
   } catch (error) {
-    console.error(
-      "POST /payment/order/:orderId error:",
-      error,
-    );
+    console.error("POST /payment/order/:orderId error:", error);
 
     return c.json(
       {
         success: false,
-        message:
-          error instanceof Error
-            ? error.message
-            : "خطا در شروع پرداخت.",
+        message: error instanceof Error ? error.message : "خطا در شروع پرداخت.",
       },
       400,
     );
@@ -214,10 +188,7 @@ export async function publicBankAccounts(c: Context) {
       data: accounts,
     });
   } catch (error) {
-    console.error(
-      "GET /payment/bank-accounts error:",
-      error,
-    );
+    console.error("GET /payment/bank-accounts error:", error);
 
     return c.json(
       {
@@ -281,11 +252,7 @@ export async function submitOrderPaymentReceipt(c: Context) {
       );
     }
 
-    if (
-      typeof body !== "object" ||
-      body === null ||
-      Array.isArray(body)
-    ) {
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
       return c.json(
         {
           success: false,
@@ -342,10 +309,7 @@ export async function submitOrderPaymentReceipt(c: Context) {
       data: result,
     });
   } catch (error) {
-    console.error(
-      "POST /payment/order/:orderId/receipt error:",
-      error,
-    );
+    console.error("POST /payment/order/:orderId/receipt error:", error);
 
     return c.json(
       {

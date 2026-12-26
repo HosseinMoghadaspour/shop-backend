@@ -27,13 +27,15 @@ export async function findAdminProducts(filters: AdminProductFilters) {
         : {}),
     ...(filters.search
       ? {
-          AND: [{
-            OR: [
-              { RowName: { contains: filters.search } },
-              { RowCode: { contains: filters.search } },
-              { RowNameAlias: { contains: filters.search } },
-            ],
-          }],
+          AND: [
+            {
+              OR: [
+                { RowName: { contains: filters.search } },
+                { RowCode: { contains: filters.search } },
+                { RowNameAlias: { contains: filters.search } },
+              ],
+            },
+          ],
         }
       : {}),
   };
@@ -94,7 +96,8 @@ export async function findAdminProducts(filters: AdminProductFilters) {
       nameEn: product.RowNameEN,
       alias: product.RowNameAlias,
       salePrice: Number(product.SalePrice ?? 0),
-      discountPrice: product.DiscountPrice == null ? null : Number(product.DiscountPrice),
+      discountPrice:
+        product.DiscountPrice == null ? null : Number(product.DiscountPrice),
       isActive: product.IsActive,
       isVisible: product.IsShowInOnlineShop ?? false,
       isAmazing: product.AmazingSale ?? false,
@@ -116,7 +119,10 @@ export async function findAdminProducts(filters: AdminProductFilters) {
   };
 }
 
-export async function updateAdminProductVisibility(productId: number, isVisible: boolean) {
+export async function updateAdminProductVisibility(
+  productId: number,
+  isVisible: boolean,
+) {
   const existing = await prisma.good.findUnique({
     where: { RowID: productId },
     select: { RowID: true },

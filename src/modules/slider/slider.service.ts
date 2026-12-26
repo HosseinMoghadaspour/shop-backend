@@ -1,7 +1,4 @@
-import {
-  findActiveBanners,
-  findActiveSliders
-} from "./slider.repository.js";
+import { findActiveBanners, findActiveSliders } from "./slider.repository.js";
 
 export async function getActiveSliders() {
   return findActiveSliders();

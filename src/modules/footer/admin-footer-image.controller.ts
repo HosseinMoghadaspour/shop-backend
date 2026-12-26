@@ -21,10 +21,7 @@ export async function uploadFooterImageForAdmin(c: Context) {
     const file = form.get("image");
 
     if (!(file instanceof File) || file.size === 0) {
-      return c.json(
-        { success: false, message: "یک تصویر انتخاب کنید." },
-        400,
-      );
+      return c.json({ success: false, message: "یک تصویر انتخاب کنید." }, 400);
     }
 
     const result = await uploadAdminFooterImage(field, file);
@@ -36,10 +33,7 @@ export async function uploadFooterImageForAdmin(c: Context) {
     });
   } catch (error) {
     if (error instanceof AdminFooterImageError) {
-      return c.json(
-        { success: false, message: error.message },
-        400,
-      );
+      return c.json({ success: false, message: error.message }, 400);
     }
 
     console.error("Admin footer image upload failed:", error);
@@ -73,17 +67,11 @@ export async function deleteFooterImageForAdmin(c: Context) {
     if (error instanceof AdminFooterImageError) {
       const status = error.message === "اطلاعات فوتر پیدا نشد." ? 404 : 400;
 
-      return c.json(
-        { success: false, message: error.message },
-        status,
-      );
+      return c.json({ success: false, message: error.message }, status);
     }
 
     console.error("Admin footer image delete failed:", error);
 
-    return c.json(
-      { success: false, message: "حذف تصویر ناموفق بود." },
-      500,
-    );
+    return c.json({ success: false, message: "حذف تصویر ناموفق بود." }, 500);
   }
 }

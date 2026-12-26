@@ -45,8 +45,13 @@ export interface Product {
 
   images: ProductImage[];
   pricing: ProductPricing;
+  mainMeasureUnitId: number | null;
   measureUnitId: number | null;
-mainMeasureUnitId: number | null;
+  unit: {
+    id: number;
+    name: string;
+    weightOrAmount: number | null;
+  } | null;
   createdAt: Date | null;
   updatedAt: Date | null;
   stockInfo: ProductStockInfo[];

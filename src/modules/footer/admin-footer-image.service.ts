@@ -44,10 +44,7 @@ async function removeManagedFooterFile(url: string | null) {
   );
 }
 
-export async function uploadAdminFooterImage(
-  fieldValue: string,
-  file: File,
-) {
+export async function uploadAdminFooterImage(fieldValue: string, file: File) {
   if (!isFooterImageField(fieldValue)) {
     throw new AdminFooterImageError("نوع تصویر معتبر نیست.");
   }

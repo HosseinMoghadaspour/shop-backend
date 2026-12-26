@@ -1,4 +1,6 @@
 import type { Context } from "hono";
+import { isRecord } from "../../shared/utils/validation.js";
+import { isCategoryIcon } from "./category.icons.js";
 import {
   findAdminCategories,
   findAdminCategoryParents,
@@ -39,18 +41,24 @@ export async function listAdminCategories(c: Context) {
 export async function changeCategoryVisibility(c: Context) {
   const id = positiveInt(c.req.param("id"), 0);
   if (!id) {
-    return c.json({ success: false, message: "شناسه دسته‌بندی نامعتبر است." }, 400);
+    return c.json(
+      { success: false, message: "شناسه دسته‌بندی نامعتبر است." },
+      400,
+    );
   }
 
-  let body: { isVisible?: unknown };
+  let body: unknown;
   try {
-    body = await c.req.json<{ isVisible?: unknown }>();
+    body = await c.req.json();
   } catch {
     return c.json({ success: false, message: "بدنه درخواست معتبر نیست." }, 400);
   }
 
-  if (typeof body.isVisible !== "boolean") {
-    return c.json({ success: false, message: "وضعیت نمایش باید مشخص باشد." }, 400);
+  if (!isRecord(body) || typeof body.isVisible !== "boolean") {
+    return c.json(
+      { success: false, message: "وضعیت نمایش باید مشخص باشد." },
+      400,
+    );
   }
 
   const result = await updateCategoryVisibility(id, body.isVisible);
@@ -58,10 +66,14 @@ export async function changeCategoryVisibility(c: Context) {
     return c.json({ success: false, message: "دسته‌بندی پیدا نشد." }, 404);
   }
   if (result.kind === "inactive") {
-    return c.json({
-      success: false,
-      message: "دسته‌بندی در حسابداری غیرفعال است و نمی‌تواند در سایت نمایش داده شود.",
-    }, 409);
+    return c.json(
+      {
+        success: false,
+        message:
+          "دسته‌بندی در حسابداری غیرفعال است و نمی‌تواند در سایت نمایش داده شود.",
+      },
+      409,
+    );
   }
 
   return c.json({ success: true, data: result.category });
@@ -70,26 +82,33 @@ export async function changeCategoryVisibility(c: Context) {
 export async function changeCategoryDisplayOrder(c: Context) {
   const id = positiveInt(c.req.param("id"), 0);
   if (!id) {
-    return c.json({ success: false, message: "شناسه دسته‌بندی نامعتبر است." }, 400);
+    return c.json(
+      { success: false, message: "شناسه دسته‌بندی نامعتبر است." },
+      400,
+    );
   }
 
-  let body: { sortOrder?: unknown };
+  let body: unknown;
   try {
-    body = await c.req.json<{ sortOrder?: unknown }>();
+    body = await c.req.json();
   } catch {
     return c.json({ success: false, message: "بدنه درخواست معتبر نیست." }, 400);
   }
 
   if (
+    !isRecord(body) ||
     typeof body.sortOrder !== "number" ||
     !Number.isInteger(body.sortOrder) ||
     body.sortOrder < 0 ||
     body.sortOrder > 999999
   ) {
-    return c.json({
-      success: false,
-      message: "ترتیب نمایش باید عدد صحیح بین صفر تا ۹۹۹۹۹۹ باشد.",
-    }, 400);
+    return c.json(
+      {
+        success: false,
+        message: "ترتیب نمایش باید عدد صحیح بین صفر تا ۹۹۹۹۹۹ باشد.",
+      },
+      400,
+    );
   }
 
   const category = await updateCategoryDisplayOrder(id, body.sortOrder);
@@ -100,30 +119,35 @@ export async function changeCategoryDisplayOrder(c: Context) {
   return c.json({ success: true, data: category });
 }
 
-const ALLOWED_CATEGORY_ICONS = new Set([
-  "ShoppingBasket", "Sprout", "Leaf", "Flower2", "Trees", "Carrot",
-  "Apple", "Cherry", "Wheat", "Milk", "Fish", "Coffee", "Cake",
-  "Cookie", "Utensils", "CookingPot", "CupSoda", "Package", "Shirt",
-  "Smartphone", "Monitor", "BookOpen", "PawPrint", "Dumbbell", "Bike",
-  "Baby", "Heart", "Gift", "House", "ClipboardList", "Stethoscope",
-]);
-
 export async function changeCategoryIcon(c: Context) {
   const id = positiveInt(c.req.param("id"), 0);
   if (!id) {
-    return c.json({ success: false, message: "شناسه دسته‌بندی نامعتبر است." }, 400);
+    return c.json(
+      { success: false, message: "شناسه دسته‌بندی نامعتبر است." },
+      400,
+    );
   }
 
-  let body: { iconName?: unknown };
+  let body: unknown;
   try {
-    body = await c.req.json<{ iconName?: unknown }>();
+    body = await c.req.json();
   } catch {
     return c.json({ success: false, message: "بدنه درخواست معتبر نیست." }, 400);
   }
 
+  if (!isRecord(body)) {
+    return c.json({ success: false, message: "بدنه درخواست معتبر نیست." }, 400);
+  }
+
   const iconName = body.iconName;
-  if (iconName !== null && (typeof iconName !== "string" || !ALLOWED_CATEGORY_ICONS.has(iconName))) {
-    return c.json({ success: false, message: "آیکون انتخاب‌شده معتبر نیست." }, 400);
+  if (
+    iconName !== null &&
+    (typeof iconName !== "string" || !isCategoryIcon(iconName))
+  ) {
+    return c.json(
+      { success: false, message: "آیکون انتخاب‌شده معتبر نیست." },
+      400,
+    );
   }
 
   const category = await updateCategoryIcon(id, iconName as string | null);
@@ -137,38 +161,66 @@ export async function changeCategoryIcon(c: Context) {
 export async function changeCategoryParent(c: Context) {
   const id = positiveInt(c.req.param("id"), 0);
   if (!id) {
-    return c.json({ success: false, message: "شناسه دسته‌بندی نامعتبر است." }, 400);
+    return c.json(
+      { success: false, message: "شناسه دسته‌بندی نامعتبر است." },
+      400,
+    );
   }
 
-  let body: { parentId?: unknown };
+  let body: unknown;
   try {
     body = await c.req.json();
   } catch {
     return c.json({ success: false, message: "بدنه درخواست معتبر نیست." }, 400);
   }
 
-  const parentId = body.parentId === null
-    ? null
-    : typeof body.parentId === "number" && Number.isSafeInteger(body.parentId) && body.parentId > 0
-      ? body.parentId
-      : undefined;
+  if (!isRecord(body)) {
+    return c.json({ success: false, message: "بدنه درخواست معتبر نیست." }, 400);
+  }
+
+  const parentId =
+    body.parentId === null
+      ? null
+      : typeof body.parentId === "number" &&
+          Number.isSafeInteger(body.parentId) &&
+          body.parentId > 0
+        ? body.parentId
+        : undefined;
 
   if (parentId === undefined) {
-    return c.json({ success: false, message: "شناسه دسته والد معتبر نیست." }, 400);
+    return c.json(
+      { success: false, message: "شناسه دسته والد معتبر نیست." },
+      400,
+    );
   }
 
   const result = await updateCategoryParent(id, parentId);
   if (result.kind === "category-not-found") {
-    return c.json({ success: false, message: "دسته‌بندی موردنظر پیدا نشد یا فعال نیست." }, 404);
+    return c.json(
+      { success: false, message: "دسته‌بندی موردنظر پیدا نشد یا فعال نیست." },
+      404,
+    );
   }
   if (result.kind === "parent-not-found") {
-    return c.json({ success: false, message: "دسته والد پیدا نشد یا فعال نیست." }, 404);
+    return c.json(
+      { success: false, message: "دسته والد پیدا نشد یا فعال نیست." },
+      404,
+    );
   }
   if (result.kind === "self-parent") {
-    return c.json({ success: false, message: "یک دسته نمی‌تواند والد خودش باشد." }, 400);
+    return c.json(
+      { success: false, message: "یک دسته نمی‌تواند والد خودش باشد." },
+      400,
+    );
   }
   if (result.kind === "cycle" || result.kind === "existing-cycle") {
-    return c.json({ success: false, message: "این تغییر باعث ایجاد حلقه در ساختار دسته‌بندی‌ها می‌شود." }, 409);
+    return c.json(
+      {
+        success: false,
+        message: "این تغییر باعث ایجاد حلقه در ساختار دسته‌بندی‌ها می‌شود.",
+      },
+      409,
+    );
   }
 
   return c.json({ success: true, data: result.category });

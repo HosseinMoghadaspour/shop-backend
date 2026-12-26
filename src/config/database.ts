@@ -1,5 +1,5 @@
 import sql from "mssql";
-import { env } from "../config/env.js";
+import { env } from "./env.js";
 
 const config: sql.config = {
   server: env.database.server,
@@ -9,7 +9,7 @@ const config: sql.config = {
   options: {
     instanceName: env.database.instanceName,
     encrypt: env.database.encrypt,
-    trustServerCertificate: env.database.trustServerCertificate
+    trustServerCertificate: env.database.trustServerCertificate,
   },
 
   database: env.database.database,
@@ -20,8 +20,8 @@ const config: sql.config = {
   pool: {
     max: 10,
     min: 0,
-    idleTimeoutMillis: 30000
-  }
+    idleTimeoutMillis: 30000,
+  },
 };
 
 let pool: sql.ConnectionPool | null = null;

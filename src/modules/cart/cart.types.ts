@@ -29,6 +29,10 @@ export type CartItemResponse = {
   minOrder: number | null;
   maxOrder: number | null;
 
+  // Current stock of the selected/default branch at read time. Used by the
+  // storefront to re-validate quantities after switching branches.
+  availableStock: number | null;
+
   isActive: boolean;
   isShowInOnlineShop: boolean;
 };

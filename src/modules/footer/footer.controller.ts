@@ -7,12 +7,12 @@ export async function showFooter(c: Context) {
   if (!footer) {
     return c.json({
       success: true,
-      data: null
+      data: null,
     });
   }
 
   return c.json({
     success: true,
-    data: footer
+    data: footer,
   });
 }

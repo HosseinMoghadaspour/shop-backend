@@ -1,9 +1,7 @@
-
 import { unlink } from "node:fs/promises";
 import path from "node:path";
 import { processImage } from "../../../shared/utils/image-processor.js";
 import { prisma } from "../../../lib/prisma.js";
-
 
 type ProcessedImage = {
   filename: string;
@@ -16,10 +14,7 @@ const maxFiles = 10;
 
 export class ProductImageError extends Error {}
 
-export async function uploadProductImages(
-  productId: number,
-  files: File[],
-) {
+export async function uploadProductImages(productId: number, files: File[]) {
   if (files.length === 0) {
     throw new ProductImageError("حداقل یک تصویر انتخاب کنید.");
   }
@@ -117,9 +112,7 @@ export async function uploadProductImages(
     }));
   } catch (error) {
     await Promise.all(
-      savedFiles.map((filePath) =>
-        unlink(filePath).catch(() => undefined),
-      ),
+      savedFiles.map((filePath) => unlink(filePath).catch(() => undefined)),
     );
 
     throw error;
@@ -155,10 +148,7 @@ export async function setDefaultProductImage(
   });
 }
 
-export async function deleteProductImage(
-  productId: number,
-  imageId: bigint,
-) {
+export async function deleteProductImage(productId: number, imageId: bigint) {
   const image = await prisma.goodImagesWeb.findFirst({
     where: {
       RowID: imageId,
@@ -201,12 +191,17 @@ export async function deleteProductImage(
   const prefix = "/uploads/products/";
   const url = image.ImageUrl;
 
-  if (url?.startsWith(prefix) && path.basename(url) === url.slice(prefix.length)) {
+  if (
+    url?.startsWith(prefix) &&
+    path.basename(url) === url.slice(prefix.length)
+  ) {
     const filename = path.basename(url);
     const match = filename.match(/^([\w-]+)-(thumbnail|medium|large)\.webp$/);
 
     const filenames = match
-      ? ["thumbnail", "medium", "large"].map((size) => `${match[1]}-${size}.webp`)
+      ? ["thumbnail", "medium", "large"].map(
+          (size) => `${match[1]}-${size}.webp`,
+        )
       : /^[\w-]+\.webp$/.test(filename)
         ? [filename] // سازگاری با تصاویر قدیمی
         : [];

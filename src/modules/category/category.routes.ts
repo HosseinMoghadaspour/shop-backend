@@ -1,8 +1,5 @@
 import { Hono } from "hono";
-import {
-  listCategories,
-  showCategory
-} from "./category.controller.js";
+import { listCategories, showCategory } from "./category.controller.js";
 
 export const categoryRoutes = new Hono();
 

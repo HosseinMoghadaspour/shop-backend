@@ -12,7 +12,7 @@ import {
 import {
   createUserInfoSchema,
   updateUserInfoSchema,
-   userListQuerySchema,
+  userListQuerySchema,
   userIdParamSchema,
 } from "./user-info.schema.js";
 
@@ -48,11 +48,7 @@ export async function getUserById(c: Context) {
   const person = await getUserByIdService(id);
 
   if (!person) {
-    throw new AppError(
-      "PERSON_NOT_FOUND",
-      "شخص مورد نظر پیدا نشد",
-      404,
-    );
+    throw new AppError("PERSON_NOT_FOUND", "شخص مورد نظر پیدا نشد", 404);
   }
 
   return c.json({
@@ -81,11 +77,7 @@ export async function updateUserController(c: Context) {
   const existingPerson = await getUserByIdService(id);
 
   if (!existingPerson) {
-    throw new AppError(
-      "PERSON_NOT_FOUND",
-      "شخص مورد نظر پیدا نشد",
-      404,
-    );
+    throw new AppError("PERSON_NOT_FOUND", "شخص مورد نظر پیدا نشد", 404);
   }
 
   const body = await c.req.json();
@@ -104,11 +96,7 @@ export async function deleteUserController(c: Context) {
   const existingPerson = await getUserByIdService(id);
 
   if (!existingPerson) {
-    throw new AppError(
-      "PERSON_NOT_FOUND",
-      "شخص مورد نظر پیدا نشد",
-      404,
-    );
+    throw new AppError("PERSON_NOT_FOUND", "شخص مورد نظر پیدا نشد", 404);
   }
 
   await deleteUser(id);
@@ -124,11 +112,7 @@ export async function activateUserController(c: Context) {
   const existingPerson = await getUserByIdService(id);
 
   if (!existingPerson) {
-    throw new AppError(
-      "PERSON_NOT_FOUND",
-      "شخص مورد نظر پیدا نشد",
-      404,
-    );
+    throw new AppError("PERSON_NOT_FOUND", "شخص مورد نظر پیدا نشد", 404);
   }
 
   const person = await setUserActive(id, true);
@@ -145,11 +129,7 @@ export async function deactivateUserController(c: Context) {
   const existingPerson = await getUserByIdService(id);
 
   if (!existingPerson) {
-    throw new AppError(
-      "PERSON_NOT_FOUND",
-      "شخص مورد نظر پیدا نشد",
-      404,
-    );
+    throw new AppError("PERSON_NOT_FOUND", "شخص مورد نظر پیدا نشد", 404);
   }
 
   const person = await setUserActive(id, false);

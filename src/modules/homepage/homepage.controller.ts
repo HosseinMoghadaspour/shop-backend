@@ -6,6 +6,6 @@ export async function showHomepage(c: Context) {
 
   return c.json({
     success: true,
-    data: homepage
+    data: homepage,
   });
 }

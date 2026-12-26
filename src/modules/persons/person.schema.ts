@@ -7,12 +7,7 @@ export const personIdSchema = z.object({
 export const personListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
 
-  limit: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(100)
-    .default(20),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
 
   search: z.string().trim().optional(),
 
@@ -124,9 +119,6 @@ export const createPersonSchema = z.object({
   CarMinWeight: z.number().optional(),
   CarMaxWeight: z.number().optional(),
 });
-
-
-
 
 export const updatePersonSchema = createPersonSchema.partial();
 

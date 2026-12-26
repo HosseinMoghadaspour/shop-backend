@@ -1,4 +1,3 @@
-
 import type { Context } from "hono";
 import {
   deleteProductImage,
@@ -38,10 +37,13 @@ export async function uploadImages(c: Context) {
     const entries = form.getAll("images");
 
     if (!entries.every((entry) => entry instanceof File)) {
-      return c.json({
-        success: false,
-        message: "فایل‌های ارسال‌شده معتبر نیستند.",
-      }, 400);
+      return c.json(
+        {
+          success: false,
+          message: "فایل‌های ارسال‌شده معتبر نیستند.",
+        },
+        400,
+      );
     }
 
     const files = entries.filter(
@@ -50,11 +52,14 @@ export async function uploadImages(c: Context) {
 
     const images = await uploadProductImages(productId, files);
 
-    return c.json({
-      success: true,
-      message: "تصاویر با موفقیت بارگذاری شدند.",
-      data: images,
-    }, 201);
+    return c.json(
+      {
+        success: true,
+        message: "تصاویر با موفقیت بارگذاری شدند.",
+        data: images,
+      },
+      201,
+    );
   } catch (error) {
     if (error instanceof ProductImageError) {
       const status = error.message === "کالا پیدا نشد." ? 404 : 400;
@@ -63,10 +68,13 @@ export async function uploadImages(c: Context) {
 
     console.error("Product image upload failed:", error);
 
-    return c.json({
-      success: false,
-      message: "خطا هنگام بارگذاری تصاویر.",
-    }, 500);
+    return c.json(
+      {
+        success: false,
+        message: "خطا هنگام بارگذاری تصاویر.",
+      },
+      500,
+    );
   }
 }
 
@@ -81,10 +89,13 @@ export async function makeDefaultImage(c: Context) {
   const updated = await setDefaultProductImage(productId, imageId);
 
   if (!updated) {
-    return c.json({
-      success: false,
-      message: "تصویر متعلق به این کالا نیست یا پیدا نشد.",
-    }, 404);
+    return c.json(
+      {
+        success: false,
+        message: "تصویر متعلق به این کالا نیست یا پیدا نشد.",
+      },
+      404,
+    );
   }
 
   return c.json({
@@ -104,10 +115,13 @@ export async function removeImage(c: Context) {
   const deleted = await deleteProductImage(productId, imageId);
 
   if (!deleted) {
-    return c.json({
-      success: false,
-      message: "تصویر پیدا نشد.",
-    }, 404);
+    return c.json(
+      {
+        success: false,
+        message: "تصویر پیدا نشد.",
+      },
+      404,
+    );
   }
 
   return c.json({

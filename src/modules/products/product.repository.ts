@@ -1,8 +1,14 @@
 import { prisma } from "../../lib/prisma.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import type { Product, ProductStockInfo } from "./product.types.js";
-import { findProductImages, findProductImagesMap } from "./product-image.repository.js";
-import { resolveProductsPricing, resolveProductPricing } from "../pricing/price.service.js";
+import {
+  findProductImages,
+  findProductImagesMap,
+} from "./product-image.repository.js";
+import {
+  resolveProductsPricing,
+  resolveProductPricing,
+} from "../pricing/price.service.js";
 
 export interface ProductFilters {
   search?: string;
@@ -57,6 +63,13 @@ const productSelect = {
   MDate: true,
   Main_MeasureUnit_ID: true,
   Default_MeasureUnit_ID: true,
+  MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit: {
+    select: {
+      RowID: true,
+      RowName: true,
+      WeightOrAmount: true,
+    },
+  },
 } as const;
 
 type ProductRow = Prisma.GoodGetPayload<{ select: typeof productSelect }>;
@@ -111,7 +124,8 @@ function mapProduct(product: ProductRow): PublicProductBase {
     alias: product.RowNameAlias,
     categoryId: product.GoodCategory_ID,
     brandId: product.BrandID,
-    producerId: product.Producers_ID == null ? null : Number(product.Producers_ID),
+    producerId:
+      product.Producers_ID == null ? null : Number(product.Producers_ID),
     salePrice: Number(product.SalePrice),
     discountPrice: decimalToNumber(product.DiscountPrice),
     consumerPrice: decimalToNumber(product.ConsumerPrice),
@@ -136,6 +150,17 @@ function mapProduct(product: ProductRow): PublicProductBase {
     weight: product.Weight == null ? null : Number(product.Weight),
     mainMeasureUnitId: product.Main_MeasureUnit_ID || null,
     measureUnitId: product.Default_MeasureUnit_ID || null,
+    unit: product.MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit
+      ? {
+          id: product.MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit
+            .RowID,
+          name: product.MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit
+            .RowName,
+          weightOrAmount:
+            product.MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit
+              .WeightOrAmount ?? null,
+        }
+      : null,
     showInCofferMenu: product.ShowInCofferMenu ?? false,
     createdAt: product.InsertServerDateTime,
     updatedAt: product.UpdateServerDateTime,
@@ -185,7 +210,9 @@ async function findProductsStockInfo(
   if (productIds.length === 0 || branchId == null) return stockInfoByProductId;
 
   // Resolve the warehouse configured for the selected storefront branch.
-  const configs = await prisma.$queryRaw<Array<{ Warehouse_ID: number }>>(Prisma.sql`
+  const configs = await prisma.$queryRaw<
+    Array<{ Warehouse_ID: number }>
+  >(Prisma.sql`
     SELECT TOP 1 config.Warehouse_ID
     FROM dbo.SiteBranchConfig config
     INNER JOIN dbo.Branch branch
@@ -259,7 +286,10 @@ async function findProductStockInfo(
   productId: number,
   branchId?: number,
 ): Promise<ProductStockInfo[]> {
-  const stockInfoByProductId = await findProductsStockInfo([productId], branchId);
+  const stockInfoByProductId = await findProductsStockInfo(
+    [productId],
+    branchId,
+  );
   return stockInfoByProductId.get(productId) ?? [];
 }
 
@@ -282,7 +312,8 @@ export async function getProductStockQuantityForBranch(
     WHERE config.Branch_ID = ${branchId}
       AND config.IsActive = 1
   `);
-  return Math.max(0, Number(rows[0]?.Quantity ?? 0));
+  const quantity = Number(rows[0]?.Quantity ?? 0);
+  return Number.isFinite(quantity) ? Math.max(0, quantity) : 0;
 }
 
 function buildProductWhere(filters: ProductFilters): Prisma.GoodWhereInput {
@@ -291,23 +322,38 @@ function buildProductWhere(filters: ProductFilters): Prisma.GoodWhereInput {
     IsShowInOnlineShop: true,
     ...(filters.search
       ? {
-          AND: filters.search.split(/\s+/).filter(Boolean).map((term) => ({
-            OR: [
-              { RowName: { contains: term } },
-              { RowCode: { contains: term } },
-              { RowNameAlias: { contains: term } },
-              { SiteName: { contains: term } },
-            ],
-          })),
+          AND: filters.search
+            .split(/\s+/)
+            .filter(Boolean)
+            .map((term) => ({
+              OR: [
+                { RowName: { contains: term } },
+                { RowCode: { contains: term } },
+                { RowNameAlias: { contains: term } },
+                { SiteName: { contains: term } },
+              ],
+            })),
         }
       : {}),
     ...(filters.categoryId !== undefined
-      ? { GoodCategory_ID: { in: filters.categoryIds?.length ? filters.categoryIds : [filters.categoryId!] } }
+      ? {
+          GoodCategory_ID: {
+            in: filters.categoryIds?.length
+              ? filters.categoryIds
+              : [filters.categoryId!],
+          },
+        }
       : {}),
     ...(filters.brandId !== undefined ? { BrandID: filters.brandId } : {}),
-    ...(filters.producerId !== undefined ? { Producers_ID: BigInt(filters.producerId) } : {}),
-    ...(filters.isSpecialSale !== undefined ? { IsSpecialSale: filters.isSpecialSale } : {}),
-    ...(filters.amazingSale !== undefined ? { AmazingSale: filters.amazingSale } : {}),
+    ...(filters.producerId !== undefined
+      ? { Producers_ID: BigInt(filters.producerId) }
+      : {}),
+    ...(filters.isSpecialSale !== undefined
+      ? { IsSpecialSale: filters.isSpecialSale }
+      : {}),
+    ...(filters.amazingSale !== undefined
+      ? { AmazingSale: filters.amazingSale }
+      : {}),
   };
 }
 
@@ -317,10 +363,15 @@ function priceMatches(price: number, filters: ProductFilters) {
   return true;
 }
 
-async function loadProducts(where: Prisma.GoodWhereInput, filters: ProductFilters) {
+async function loadProducts(
+  where: Prisma.GoodWhereInput,
+  filters: ProductFilters,
+) {
   const skip = (filters.page - 1) * filters.limit;
-  const pricingOptions: Pick<ProductFilters, "branchId" | "salePriceTypeId"> = filters;
-  const needsPriceFiltering = filters.minPrice !== undefined || filters.maxPrice !== undefined;
+  const pricingOptions: Pick<ProductFilters, "branchId" | "salePriceTypeId"> =
+    filters;
+  const needsPriceFiltering =
+    filters.minPrice !== undefined || filters.maxPrice !== undefined;
 
   if (!needsPriceFiltering) {
     const [items, total] = await Promise.all([
@@ -357,8 +408,9 @@ async function loadProducts(where: Prisma.GoodWhereInput, filters: ProductFilter
   };
 }
 
-
-async function findCategoryAndDescendantIds(categoryId: number): Promise<number[]> {
+async function findCategoryAndDescendantIds(
+  categoryId: number,
+): Promise<number[]> {
   const categories = await prisma.goodCategory.findMany({
     where: { IsActive: true, IsShowInOnlineShop: true },
     select: { RowID: true, GoodCategory_ID: true },
@@ -413,7 +465,6 @@ export async function findProducts(filters: ProductFilters) {
   } satisfies { items: Product[]; total: number };
 }
 
-
 export async function findProductById(
   id: number,
   options: Pick<ProductFilters, "branchId" | "salePriceTypeId"> = {},
@@ -440,21 +491,40 @@ export async function findSimilarProducts(
 ): Promise<Product[]> {
   const current = await prisma.good.findFirst({
     where: { RowID: productId, IsActive: true, IsShowInOnlineShop: true },
-    select: { RowID: true, RowName: true, RowNameAlias: true, RowNameEN: true, GoodCategory_ID: true, BrandID: true },
+    select: {
+      RowID: true,
+      RowName: true,
+      RowNameAlias: true,
+      RowNameEN: true,
+      GoodCategory_ID: true,
+      BrandID: true,
+    },
   });
   if (!current) return [];
 
-  const stopWords = new Set(["برای", "با", "از", "در", "و", "یا", "the", "and", "for"]);
-  const tokens = [...new Set(
-    [current.RowName, current.RowNameAlias, current.RowNameEN]
-      .filter((value): value is string => Boolean(value))
-      .join(" ")
-      .toLocaleLowerCase("fa-IR")
-      .replace(/[^\p{L}\p{N}\s]/gu, " ")
-      .split(/\s+/)
-      .map((token) => token.trim())
-      .filter((token) => token.length >= 2 && !stopWords.has(token)),
-  )].slice(0, 8);
+  const stopWords = new Set([
+    "برای",
+    "با",
+    "از",
+    "در",
+    "و",
+    "یا",
+    "the",
+    "and",
+    "for",
+  ]);
+  const tokens = [
+    ...new Set(
+      [current.RowName, current.RowNameAlias, current.RowNameEN]
+        .filter((value): value is string => Boolean(value))
+        .join(" ")
+        .toLocaleLowerCase("fa-IR")
+        .replace(/[^\p{L}\p{N}\s]/gu, " ")
+        .split(/\s+/)
+        .map((token) => token.trim())
+        .filter((token) => token.length >= 2 && !stopWords.has(token)),
+    ),
+  ].slice(0, 8);
 
   const candidates = await prisma.good.findMany({
     where: {
@@ -462,12 +532,16 @@ export async function findSimilarProducts(
       IsActive: true,
       IsShowInOnlineShop: true,
       OR: [
-        ...(tokens.length ? tokens.flatMap((token) => [
-          { RowName: { contains: token } },
-          { RowNameAlias: { contains: token } },
-          { RowNameEN: { contains: token } },
-        ]) : []),
-        ...(current.GoodCategory_ID != null ? [{ GoodCategory_ID: current.GoodCategory_ID }] : []),
+        ...(tokens.length
+          ? tokens.flatMap((token) => [
+              { RowName: { contains: token } },
+              { RowNameAlias: { contains: token } },
+              { RowNameEN: { contains: token } },
+            ])
+          : []),
+        ...(current.GoodCategory_ID != null
+          ? [{ GoodCategory_ID: current.GoodCategory_ID }]
+          : []),
         ...(current.BrandID != null ? [{ BrandID: current.BrandID }] : []),
       ],
     },
@@ -479,20 +553,41 @@ export async function findSimilarProducts(
   const normalize = (value: string | null | undefined) =>
     (value ?? "").toLocaleLowerCase("fa-IR").replace(/[^\p{L}\p{N}\s]/gu, " ");
   const currentTokens = new Set(tokens);
-  const ranked = candidates.map((candidate) => {
-    const candidateTokens = new Set(
-      normalize([candidate.RowName, candidate.RowNameAlias, candidate.RowNameEN].filter(Boolean).join(" "))
-        .split(/\s+/).filter((token) => token.length >= 2),
+  const ranked = candidates
+    .map((candidate) => {
+      const candidateTokens = new Set(
+        normalize(
+          [candidate.RowName, candidate.RowNameAlias, candidate.RowNameEN]
+            .filter(Boolean)
+            .join(" "),
+        )
+          .split(/\s+/)
+          .filter((token) => token.length >= 2),
+      );
+      let score = 0;
+      for (const token of currentTokens)
+        if (candidateTokens.has(token)) score += 3;
+      if (
+        current.GoodCategory_ID != null &&
+        candidate.GoodCategory_ID === current.GoodCategory_ID
+      )
+        score += 2;
+      if (current.BrandID != null && candidate.BrandID === current.BrandID)
+        score += 1;
+      return {
+        id: candidate.RowID,
+        score,
+        createdAt: candidate.InsertServerDateTime?.getTime() ?? 0,
+      };
+    })
+    .sort(
+      (a, b) => b.score - a.score || b.createdAt - a.createdAt || b.id - a.id,
     );
-    let score = 0;
-    for (const token of currentTokens) if (candidateTokens.has(token)) score += 3;
-    if (current.GoodCategory_ID != null && candidate.GoodCategory_ID === current.GoodCategory_ID) score += 2;
-    if (current.BrandID != null && candidate.BrandID === current.BrandID) score += 1;
-    return { id: candidate.RowID, score, createdAt: candidate.InsertServerDateTime?.getTime() ?? 0 };
-  }).sort((a, b) => b.score - a.score || b.createdAt - a.createdAt || b.id - a.id);
 
   const ids = ranked.slice(0, limit).map((item) => item.id);
-  const products = await Promise.all(ids.map((id) => findProductById(id, options)));
+  const products = await Promise.all(
+    ids.map((id) => findProductById(id, options)),
+  );
   return products.filter((product): product is Product => product !== null);
 }
 
@@ -515,7 +610,10 @@ export async function findProductByCode(
   return { ...mapProduct(product), pricing, images, stockInfo };
 }
 
-export async function getAmazingProducts(limit = 12, options: Pick<ProductFilters, "branchId" | "salePriceTypeId"> = {}) {
+export async function getAmazingProducts(
+  limit = 12,
+  options: Pick<ProductFilters, "branchId" | "salePriceTypeId"> = {},
+) {
   const products = await prisma.good.findMany({
     where: { IsActive: true, IsShowInOnlineShop: true, AmazingSale: true },
     select: productSelect,
@@ -536,7 +634,10 @@ export async function getAmazingProducts(limit = 12, options: Pick<ProductFilter
   }));
 }
 
-export async function getNewProducts(limit = 12, options: Pick<ProductFilters, "branchId" | "salePriceTypeId"> = {}) {
+export async function getNewProducts(
+  limit = 12,
+  options: Pick<ProductFilters, "branchId" | "salePriceTypeId"> = {},
+) {
   // Automatically include the most recently registered products. IsNewProduct
   // remains a manual pin so admins can additionally feature older products.
   const [automaticProducts, manuallySelectedProducts] = await Promise.all([
@@ -553,10 +654,12 @@ export async function getNewProducts(limit = 12, options: Pick<ProductFilters, "
     }),
   ]);
 
-  const ids = [...new Set([
-    ...manuallySelectedProducts.map((product) => product.RowID),
-    ...automaticProducts.map((product) => product.RowID),
-  ])].slice(0, limit);
+  const ids = [
+    ...new Set([
+      ...manuallySelectedProducts.map((product) => product.RowID),
+      ...automaticProducts.map((product) => product.RowID),
+    ]),
+  ].slice(0, limit);
   if (ids.length === 0) return [];
 
   const products = await prisma.good.findMany({
@@ -586,7 +689,6 @@ export async function getNewProducts(limit = 12, options: Pick<ProductFilters, "
   }));
 }
 
-
 export async function findBestSellingProductIds(limit = 12): Promise<number[]> {
   // Manual additions are appended after the sales-ranked products so the
   // automatically ranked portion always keeps its real order statistics.
@@ -603,8 +705,9 @@ export async function findBestSellingProductIds(limit = 12): Promise<number[]> {
   const manualIds = manuallySelectedProducts.map((product) => product.RowID);
   const automaticLimit = Math.max(0, limit - manualIds.length);
 
-  const sales = automaticLimit > 0
-    ? await prisma.$queryRaw<Array<{ Good_ID: number }>>(Prisma.sql`
+  const sales =
+    automaticLimit > 0
+      ? await prisma.$queryRaw<Array<{ Good_ID: number }>>(Prisma.sql`
         SELECT TOP (${limit + manualIds.length}) detail.Good_ID
         FROM dbo.OrderD AS detail
         INNER JOIN dbo.OrderH AS header
@@ -621,7 +724,7 @@ export async function findBestSellingProductIds(limit = 12): Promise<number[]> {
                  MAX(header.MDate) DESC,
                  detail.Good_ID DESC
       `)
-    : [];
+      : [];
 
   const manualSet = new Set(manualIds);
   const automaticIds = sales

@@ -15,6 +15,8 @@ Server:
 http://localhost:3000
 ```
 
+پورت با متغیر `PORT` در `.env` تعیین می‌شود (پیش‌فرض 3000؛ در `.env` محلی این پروژه 4004 تنظیم شده است). مقدار `VITE_API_URL` فرانت‌اند و `FRONTEND_URL`/`CORS_ORIGINS` بک‌اند را با همین پورت و آدرس فرانت هماهنگ نگه دارید.
+
 ## Public Product API
 
 ### List

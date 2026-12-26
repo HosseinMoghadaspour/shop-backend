@@ -12,20 +12,19 @@ export const createCategorySchema = z.object({
     .max(120)
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   description: z.string().trim().max(500).nullable().optional(),
-  icon: iconSchema.default("folder"),
+  icon: iconSchema.default("ShoppingBasket"),
   parentId: z.string().nullable().optional(),
   isActive: z.boolean().default(true),
 });
 
-export const updateCategorySchema =
-  createCategorySchema.partial();
+export const updateCategorySchema = createCategorySchema.partial().extend({
+  icon: iconSchema.optional(),
+  isActive: z.boolean().optional(),
+});
 
-export type CreateCategoryInput =
-  z.infer<typeof createCategorySchema>;
+export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
 
-export type UpdateCategoryInput =
-  z.infer<typeof updateCategorySchema>;
-
+export type UpdateCategoryInput = z.infer<typeof updateCategorySchema>;
 
 export interface CategorySummary {
   id: number;

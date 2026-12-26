@@ -27,10 +27,7 @@ export interface StartPaymentResponse {
   orderId: string;
   paymentMethodId: number;
   paymentMethodName: string;
-  paymentMethodType:
-    | "CARD_TO_CARD"
-    | "PAY_IN_PLACE"
-    | "GATEWAY";
+  paymentMethodType: "CARD_TO_CARD" | "PAY_IN_PLACE" | "GATEWAY";
 
   paymentStatusId: number;
   paymentStatusName: string;

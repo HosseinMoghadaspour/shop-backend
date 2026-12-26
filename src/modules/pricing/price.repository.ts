@@ -36,7 +36,10 @@ export interface SalePriceRecord {
   branchId: number | null;
 }
 
-export async function findMainBranch(): Promise<{ id: number; name: string } | null> {
+export async function findMainBranch(): Promise<{
+  id: number;
+  name: string;
+} | null> {
   const db = await getDb();
   const configured = await db.request().query(`
     SELECT TOP 1 branch.RowID, branch.RowName
@@ -50,7 +53,10 @@ export async function findMainBranch(): Promise<{ id: number; name: string } | n
 
   const configuredRow = configured.recordset[0];
   if (configuredRow) {
-    return { id: Number(configuredRow.RowID), name: String(configuredRow.RowName) };
+    return {
+      id: Number(configuredRow.RowID),
+      name: String(configuredRow.RowName),
+    };
   }
 
   // Compatibility fallback until a default online-store branch is configured.
@@ -64,7 +70,9 @@ export async function findMainBranch(): Promise<{ id: number; name: string } | n
   return row ? { id: Number(row.RowID), name: String(row.RowName) } : null;
 }
 
-export async function findBranchSalePriceType(branchId: number): Promise<number | null> {
+export async function findBranchSalePriceType(
+  branchId: number,
+): Promise<number | null> {
   const db = await getDb();
   const result = await db.request().input("branchId", branchId).query(`
     SELECT TOP 1 SalePriceType_ID
@@ -83,8 +91,7 @@ export async function findBranchPrice(
   const result = await db
     .request()
     .input("goodId", goodId)
-    .input("branchId", branchId)
-    .query(`
+    .input("branchId", branchId).query(`
       SELECT TOP 1
         GID AS GoodId,
         BID AS BranchId,
@@ -202,11 +209,12 @@ export async function findDiscountGroupBranchPrices(
     goodId: Number(row.GoodID),
     discountPercent:
       row.DiscountPercent == null ? null : Number(row.DiscountPercent),
-    discountPrice:
-      row.DiscountPrice == null ? null : Number(row.DiscountPrice),
+    discountPrice: row.DiscountPrice == null ? null : Number(row.DiscountPrice),
     newPrice: row.NewPrice == null ? null : Number(row.NewPrice),
     newConsumerPrice:
-      row.NewGoodConsumerPrice == null ? null : Number(row.NewGoodConsumerPrice),
+      row.NewGoodConsumerPrice == null
+        ? null
+        : Number(row.NewGoodConsumerPrice),
   }));
 }
 
@@ -218,8 +226,7 @@ export async function findSalePrice(
   const result = await db
     .request()
     .input("goodId", goodId)
-    .input("salePriceTypeId", salePriceTypeId)
-    .query(`
+    .input("salePriceTypeId", salePriceTypeId).query(`
       SELECT TOP 1
         gsp.Good_ID AS GoodId,
         gsp.SalePriceType_ID AS SalePriceTypeId,

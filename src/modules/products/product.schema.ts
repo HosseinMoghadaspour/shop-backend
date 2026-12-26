@@ -18,17 +18,33 @@ export const productQuerySchema = z
     producerId: z.coerce.number().int().positive().optional(),
     minPrice: z.coerce.number().nonnegative().optional(),
     maxPrice: z.coerce.number().nonnegative().optional(),
-    isSpecialSale: z.enum(["true", "false"]).transform((value) => value === "true").optional(),
-    amazingSale: z.enum(["true", "false"]).transform((value) => value === "true").optional(),
+    isSpecialSale: z
+      .enum(["true", "false"])
+      .transform((value) => value === "true")
+      .optional(),
+    amazingSale: z
+      .enum(["true", "false"])
+      .transform((value) => value === "true")
+      .optional(),
     branchId: z.coerce.number().int().positive().optional(),
     salePriceTypeId: z.coerce.number().int().positive().optional(),
     page: z.coerce.number().int().positive().default(1),
     limit: z.coerce.number().int().positive().max(100).default(20),
-    
   })
   .refine(
-    (value) => value.minPrice === undefined || value.maxPrice === undefined || value.minPrice <= value.maxPrice,
-    { path: ["maxPrice"], message: "maxPrice باید بزرگ‌تر یا مساوی minPrice باشد" },
+    (value) =>
+      value.minPrice === undefined ||
+      value.maxPrice === undefined ||
+      value.minPrice <= value.maxPrice,
+    {
+      path: ["maxPrice"],
+      message: "maxPrice باید بزرگ‌تر یا مساوی minPrice باشد",
+    },
   );
 
-export const productLimitSchema = z.coerce.number().int().positive().max(100).default(12);
+export const productLimitSchema = z.coerce
+  .number()
+  .int()
+  .positive()
+  .max(100)
+  .default(12);

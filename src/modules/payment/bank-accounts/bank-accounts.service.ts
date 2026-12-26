@@ -58,16 +58,11 @@ export async function updateAdminBankAccount(
   });
 
   if (!existing) {
-    throw new BankAccountAdminError(
-      "حساب بانکی پیدا نشد.",
-      "NOT_FOUND",
-    );
+    throw new BankAccountAdminError("حساب بانکی پیدا نشد.", "NOT_FOUND");
   }
 
   const shouldShow =
-    data.OnlineShop_IsShow ??
-    existing.OnlineShop_IsShow ??
-    false;
+    data.OnlineShop_IsShow ?? existing.OnlineShop_IsShow ?? false;
 
   const bankName =
     data.OnlineShop_BankName !== undefined
@@ -97,11 +92,7 @@ export async function updateAdminBankAccount(
       );
     }
 
-    if (
-      !bankName ||
-      !ownerName ||
-      (!cardNumber && !accountNumber)
-    ) {
+    if (!bankName || !ownerName || (!cardNumber && !accountNumber)) {
       throw new BankAccountAdminError(
         "برای نمایش حساب، نام بانک، نام صاحب حساب و شماره کارت یا شماره حساب الزامی است.",
         "INCOMPLETE",

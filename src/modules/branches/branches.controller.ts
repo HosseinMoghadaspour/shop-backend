@@ -39,9 +39,7 @@ export async function getBranches(c: Context) {
       ? branches[0].id
       : null;
   const defaultBranchId =
-    nearestBranchId ??
-    branches.find((branch) => branch.isDefault)?.id ??
-    null;
+    nearestBranchId ?? branches.find((branch) => branch.isDefault)?.id ?? null;
 
   return c.json({ success: true, data: branches, defaultBranchId });
 }
@@ -76,9 +74,7 @@ export async function putAdminBranch(c: Context) {
       ? null
       : Number(body.warehouseId);
   const address =
-    typeof body?.address === "string"
-      ? body.address.trim() || null
-      : undefined;
+    typeof body?.address === "string" ? body.address.trim() || null : undefined;
 
   if (address != null && address.length > 500) {
     return c.json(
@@ -139,7 +135,6 @@ export async function putAdminBranch(c: Context) {
 export async function getAdminBranchSetupOptions(c: Context) {
   return c.json({ success: true, data: await getAdminBranchOptions() });
 }
-
 
 export async function getAdminWarehouses(c: Context) {
   const branchId = Number(c.req.query("branchId"));

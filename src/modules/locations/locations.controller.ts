@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import {
   getCitiesByProvince,
   getProvinces,
-  getAddressByPersonId
+  getAddressByPersonId,
 } from "./locations.service.js";
 
 export async function listProvinces(c: Context) {
@@ -49,7 +49,6 @@ export async function listCitiesByProvince(c: Context) {
     success: true,
     data: cities,
   });
-
 }
 
 export async function listAddress(c: Context) {
@@ -94,39 +93,38 @@ export async function listAddress(c: Context) {
   });
 }
 export async function listMyAddresses(c: Context) {
-    try {
-        const customer = c.get("customer",) as {
-            RowID: number;
-        } | undefined;
-
-
-        if (!customer?.RowID) {
-            return c.json(
-                {
-                    success: false,
-                    message: "احراز هویت انجام نشده است ",
-                },
-                401,
-            );
+  try {
+    const customer = c.get("customer") as
+      | {
+          RowID: number;
         }
+      | undefined;
 
-        const addresses = await getAddressByPersonId(
-            customer.RowID,
-        );
-
-        return c.json({
-            success: true,
-            data: addresses,
-        });
-    } catch (error) {
-        console.error(error);
-
-        return c.json(
-            {
-                success: false,
-                message: "خطا در دریافت آدرس‌ها",
-            },
-            500,
-        );
+    if (!customer?.RowID) {
+      return c.json(
+        {
+          success: false,
+          message: "احراز هویت انجام نشده است ",
+        },
+        401,
+      );
     }
+
+    const addresses = await getAddressByPersonId(customer.RowID);
+
+    return c.json({
+      success: true,
+      data: addresses,
+    });
+  } catch (error) {
+    console.error(error);
+
+    return c.json(
+      {
+        success: false,
+        message: "خطا در دریافت آدرس‌ها",
+      },
+      500,
+    );
+  }
 }

@@ -6,6 +6,6 @@ export async function listActiveModules(c: Context) {
 
   return c.json({
     success: true,
-    data: modules
+    data: modules,
   });
 }

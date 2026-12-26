@@ -3,12 +3,13 @@ import { prisma } from "../../lib/prisma.js";
 
 export async function getAdminDashboard(c: Context) {
   try {
-    const [productTotal, productVisible, categoryTotal, categoryVisible] = await Promise.all([
-      prisma.good.count(),
-      prisma.good.count({ where: { IsShowInOnlineShop: true } }),
-      prisma.goodCategory.count(),
-      prisma.goodCategory.count({ where: { IsShowInOnlineShop: true } }),
-    ]);
+    const [productTotal, productVisible, categoryTotal, categoryVisible] =
+      await Promise.all([
+        prisma.good.count(),
+        prisma.good.count({ where: { IsShowInOnlineShop: true } }),
+        prisma.goodCategory.count(),
+        prisma.goodCategory.count({ where: { IsShowInOnlineShop: true } }),
+      ]);
 
     return c.json({
       success: true,
@@ -27,9 +28,12 @@ export async function getAdminDashboard(c: Context) {
     });
   } catch (error) {
     console.error("Admin dashboard stats error:", error);
-    return c.json({
-      success: false,
-      message: "دریافت آمار داشبورد از دیتابیس ناموفق بود.",
-    }, 500);
+    return c.json(
+      {
+        success: false,
+        message: "دریافت آمار داشبورد از دیتابیس ناموفق بود.",
+      },
+      500,
+    );
   }
 }

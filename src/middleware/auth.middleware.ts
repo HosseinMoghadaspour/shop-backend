@@ -1,9 +1,7 @@
-import type {
-  Context,
-  Next,
-} from "hono";
+import type { Context, Next } from "hono";
 import { prisma } from "../lib/prisma.js";
 import { create as createPerson } from "../modules/persons/person.repository.js";
+import { isSecureRequest } from "../shared/utils/request.js";
 
 import {
   getSession,
@@ -39,26 +37,14 @@ export type AdminAuth = {
 /* Get Token                                                                  */
 /* -------------------------------------------------------------------------- */
 
-function getSessionToken(
-  c: Context,
-): string | null {
+function getSessionToken(c: Context): string | null {
   /*
    * Authorization: Bearer <token>
    */
-  const authorization =
-    c.req.header(
-      "Authorization",
-    );
+  const authorization = c.req.header("Authorization");
 
-  if (
-    authorization?.startsWith(
-      "Bearer ",
-    )
-  ) {
-    const token =
-      authorization
-        .slice(7)
-        .trim();
+  if (authorization?.startsWith("Bearer ")) {
+    const token = authorization.slice(7).trim();
 
     if (token) {
       return token;
@@ -68,43 +54,27 @@ function getSessionToken(
   /*
    * Cookie
    */
-  const cookieHeader =
-    c.req.header("Cookie");
+  const cookieHeader = c.req.header("Cookie");
 
   if (!cookieHeader) {
     return null;
   }
 
-  for (
-    const cookie of
-      cookieHeader.split(";")
-  ) {
-    const [
-      name,
-      ...valueParts
-    ] =
-      cookie
-        .trim()
-        .split("=");
+  for (const cookie of cookieHeader.split(";")) {
+    const [name, ...valueParts] = cookie.trim().split("=");
 
-    if (
-      name !==
-      SESSION_COOKIE_NAME
-    ) {
+    if (name !== SESSION_COOKIE_NAME) {
       continue;
     }
 
-    const value =
-      valueParts.join("=");
+    const value = valueParts.join("=");
 
     if (!value) {
       return null;
     }
 
     try {
-      return decodeURIComponent(
-        value,
-      );
+      return decodeURIComponent(value);
     } catch {
       return value;
     }
@@ -123,15 +93,13 @@ async function authenticate(
   expectedKind?: AuthKind | "shop",
 ) {
   try {
-    const token =
-      getSessionToken(c);
+    const token = getSessionToken(c);
 
     if (!token) {
       return c.json(
         {
           success: false,
-          message:
-            "احراز هویت انجام نشده است.",
+          message: "احراز هویت انجام نشده است.",
         },
         401,
       );
@@ -143,8 +111,7 @@ async function authenticate(
       return c.json(
         {
           success: false,
-          message:
-            "نشست شما معتبر نیست یا منقضی شده است.",
+          message: "نشست شما معتبر نیست یا منقضی شده است.",
         },
         401,
       );
@@ -158,10 +125,7 @@ async function authenticate(
       .split(";")
       .some((part) => part.trim().startsWith(`${SESSION_COOKIE_NAME}=`));
 
-    if (
-      !authorization?.startsWith("Bearer ") &&
-      hasSessionCookie
-    ) {
+    if (!authorization?.startsWith("Bearer ") && hasSessionCookie) {
       const maxAge = Math.max(
         1,
         Math.ceil((session.idleExpiresAt - Date.now()) / 1000),
@@ -174,16 +138,7 @@ async function authenticate(
         "SameSite=Lax",
       ];
 
-      const forwardedProto = c.req
-        .header("x-forwarded-proto")
-        ?.split(",")[0]
-        ?.trim()
-        .toLowerCase();
-      const useSecureCookie = forwardedProto
-        ? forwardedProto === "https"
-        : new URL(c.req.url).protocol === "https:";
-
-      if (useSecureCookie) {
+      if (isSecureRequest(c)) {
         parts.push("Secure");
       }
 
@@ -198,89 +153,58 @@ async function authenticate(
       return c.json(
         {
           success: false,
-          message:
-            "دسترسی به این بخش برای شما مجاز نیست.",
+          message: "دسترسی به این بخش برای شما مجاز نیست.",
         },
         403,
       );
     }
 
-    const auth:
-      AuthContext = {
-      RowID:
-        session.userId,
+    const auth: AuthContext = {
+      RowID: session.userId,
 
-      kind:
-        session.kind,
+      kind: session.kind,
 
-      sessionId:
-        token,
+      sessionId: token,
     };
 
     /*
      * General auth
      */
-    c.set(
-      "auth",
-      auth,
-    );
+    c.set("auth", auth);
 
     /*
      * Full session
      */
-    c.set(
-      "session",
-      session,
-    );
+    c.set("session", session);
 
     /*
      * Customer
      */
-    if (
-      session.kind ===
-      "customer"
-    ) {
-      const customer:
-        CustomerAuth = {
-        RowID:
-          session.userId,
+    if (session.kind === "customer") {
+      const customer: CustomerAuth = {
+        RowID: session.userId,
 
-        kind:
-          "customer",
+        kind: "customer",
 
-        sessionId:
-          token,
+        sessionId: token,
       };
 
-      c.set(
-        "customer",
-        customer,
-      );
+      c.set("customer", customer);
     }
 
     /*
      * Admin
      */
-    if (
-      session.kind ===
-      "admin"
-    ) {
-      const admin:
-        AdminAuth = {
-        RowID:
-          session.userId,
+    if (session.kind === "admin") {
+      const admin: AdminAuth = {
+        RowID: session.userId,
 
-        kind:
-          "admin",
+        kind: "admin",
 
-        sessionId:
-          token,
+        sessionId: token,
       };
 
-      c.set(
-        "admin",
-        admin,
-      );
+      c.set("admin", admin);
 
       // Admins may also use customer-facing shop features.
       // Their shopping identity is a Person record, not UserInfo.RowID.
@@ -311,10 +235,7 @@ async function authenticate(
         let shopPerson = await prisma.person.findFirst({
           where: {
             IsActive: true,
-            OR: [
-              { MobileNumber: mobile },
-              { MobileForSMS: mobile },
-            ],
+            OR: [{ MobileNumber: mobile }, { MobileForSMS: mobile }],
           },
           select: { RowID: true },
         });
@@ -341,16 +262,12 @@ async function authenticate(
 
     await next();
   } catch (error) {
-    console.error(
-      "Auth middleware error:",
-      error,
-    );
+    console.error("Auth middleware error:", error);
 
     return c.json(
       {
         success: false,
-        message:
-          "خطا در احراز هویت.",
+        message: "خطا در احراز هویت.",
       },
       500,
     );
@@ -361,72 +278,36 @@ async function authenticate(
 /* Public Middleware                                                          */
 /* -------------------------------------------------------------------------- */
 
-export async function requireAuth(
-  c: Context,
-  next: Next,
-) {
-  return authenticate(
-    c,
-    next,
-  );
+export async function requireAuth(c: Context, next: Next) {
+  return authenticate(c, next);
 }
 
-export async function requireCustomerAuth(
-  c: Context,
-  next: Next,
-) {
-  return authenticate(
-    c,
-    next,
-    "customer",
-  );
+export async function requireCustomerAuth(c: Context, next: Next) {
+  return authenticate(c, next, "customer");
 }
 
 /*
  * Backward compatibility
  */
-export async function requireCustomer(
-  c: Context,
-  next: Next,
-) {
-  return requireCustomerAuth(
-    c,
-    next,
-  );
+export async function requireCustomer(c: Context, next: Next) {
+  return requireCustomerAuth(c, next);
 }
 
-export async function requireAdminAuth(
-  c: Context,
-  next: Next,
-) {
-  return authenticate(
-    c,
-    next,
-    "admin",
-  );
+export async function requireAdminAuth(c: Context, next: Next) {
+  return authenticate(c, next, "admin");
 }
 
 /*
  * Backward compatibility
  */
-export async function requireAdmin(
-  c: Context,
-  next: Next,
-) {
-  return requireAdminAuth(
-    c,
-    next,
-  );
+export async function requireAdmin(c: Context, next: Next) {
+  return requireAdminAuth(c, next);
 }
-
 
 /**
  * Authenticated customer or admin access for customer-facing shop flows.
  * Admin sessions are mapped to a Person record using their verified mobile.
  */
-export async function requireShopAuth(
-  c: Context,
-  next: Next,
-) {
+export async function requireShopAuth(c: Context, next: Next) {
   return authenticate(c, next, "shop");
 }

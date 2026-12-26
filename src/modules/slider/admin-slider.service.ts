@@ -74,7 +74,9 @@ export async function updateAdminSlider(
   });
   if (!existing) return null;
   if (data.Status && !existing.UrlImage) {
-    throw new AdminSliderError("برای فعال‌کردن اسلایدر ابتدا تصویر بارگذاری کنید.");
+    throw new AdminSliderError(
+      "برای فعال‌کردن اسلایدر ابتدا تصویر بارگذاری کنید.",
+    );
   }
 
   return prisma.siteSlider.update({
@@ -116,7 +118,9 @@ export async function uploadAdminSliderImage(id: bigint, file: File) {
     });
   } catch (error) {
     throw new AdminSliderError(
-      error instanceof Error ? error.message : "پردازش تصویر اسلایدر ناموفق بود.",
+      error instanceof Error
+        ? error.message
+        : "پردازش تصویر اسلایدر ناموفق بود.",
     );
   }
 

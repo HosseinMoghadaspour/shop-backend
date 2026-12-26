@@ -1,4 +1,3 @@
-
 import sharp from "sharp";
 import { mkdir, unlink } from "node:fs/promises";
 import path from "node:path";
@@ -41,11 +40,7 @@ export async function processImage(
   input: Buffer,
   options: ProcessImageOptions,
 ): Promise<ProcessImageResult> {
-  const {
-    outputDir,
-    quality = 80,
-    maxInputSize = MAX_INPUT_SIZE,
-  } = options;
+  const { outputDir, quality = 80, maxInputSize = MAX_INPUT_SIZE } = options;
 
   if (!Buffer.isBuffer(input) || input.length === 0) {
     throw new Error("تصویر معتبر نیست.");
@@ -65,9 +60,12 @@ export async function processImage(
     animated: false,
   }).metadata();
 
-  if (!metadata.format || !ALLOWED_FORMATS.includes(
-    metadata.format as (typeof ALLOWED_FORMATS)[number],
-  )) {
+  if (
+    !metadata.format ||
+    !ALLOWED_FORMATS.includes(
+      metadata.format as (typeof ALLOWED_FORMATS)[number],
+    )
+  ) {
     throw new Error("فرمت تصویر پشتیبانی نمی‌شود.");
   }
 
@@ -128,9 +126,7 @@ export async function processImage(
     };
   } catch (error) {
     await Promise.all(
-      createdFiles.map((file) =>
-        unlink(file).catch(() => undefined),
-      ),
+      createdFiles.map((file) => unlink(file).catch(() => undefined)),
     );
 
     throw error;

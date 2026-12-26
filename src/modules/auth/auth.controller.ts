@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 
 import { getClientIp } from "../../shared/utils/client-ip.js";
+import { isSecureRequest } from "../../shared/utils/request.js";
 import {
   requestOtp,
   verifyOtp,
@@ -29,54 +30,55 @@ function serializeSession(session: SessionRecord) {
   };
 }
 
-function getUserAgent(
-  c: Context,
-): string | undefined {
-  return (
-    c.req.header("user-agent") ??
-    undefined
-  );
+function getUserAgent(c: Context): string | undefined {
+  return c.req.header("user-agent") ?? undefined;
 }
 
 function serializeAuthUser(kind: AuthKind, user: unknown) {
-  if (kind !== "admin" || !user || typeof user !== "object") {
+  if (!user || typeof user !== "object") {
     return user;
   }
 
-  const admin = user as {
-    RowID?: number;
-    RowName?: string;
-    UserLoginName?: string;
-    Mobile?: string | null;
-  };
+  if (kind === "admin") {
+    const admin = user as {
+      RowID?: number;
+      RowName?: string;
+      UserLoginName?: string;
+      Mobile?: string | null;
+    };
 
-  // Never send the legacy plain password or the password hash to the browser.
-  return {
-    RowID: admin.RowID,
-    RowName: admin.RowName,
-    UserLoginName: admin.UserLoginName,
-    Mobile: admin.Mobile,
-  };
-}
-
-function isSecureRequest(c: Context): boolean {
-  const forwardedProto = c.req
-    .header("x-forwarded-proto")
-    ?.split(",")[0]
-    ?.trim()
-    .toLowerCase();
-
-  if (forwardedProto) {
-    return forwardedProto === "https";
+    // Never send the legacy plain password or the password hash to the browser.
+    return {
+      RowID: admin.RowID,
+      RowName: admin.RowName,
+      UserLoginName: admin.UserLoginName,
+      Mobile: admin.Mobile,
+    };
   }
 
-  return new URL(c.req.url).protocol === "https:";
+  // Customer records in the legacy database contain sensitive accounting and
+  // credential columns (OnlinePassword, balances, bank info, ...). Only expose
+  // the fields the storefront actually uses.
+  const customer = user as {
+    RowID?: number;
+    RowName?: string;
+    RowCode?: string;
+    MobileNumber?: string | null;
+    MobileForSMS?: string | null;
+    IsRegisteredOnline?: boolean | null;
+  };
+
+  return {
+    RowID: customer.RowID,
+    RowName: customer.RowName,
+    RowCode: customer.RowCode,
+    MobileNumber: customer.MobileNumber,
+    MobileForSMS: customer.MobileForSMS,
+    IsRegisteredOnline: customer.IsRegisteredOnline ?? null,
+  };
 }
 
-function setSessionCookie(
-  c: Context,
-  token: string,
-) {
+function setSessionCookie(c: Context, token: string) {
   // Secure cookies are required for HTTPS, not plain HTTP.
   // This also supports production deployments behind IIS/ARR.
   const useSecureCookie = isSecureRequest(c);
@@ -93,15 +95,10 @@ function setSessionCookie(
     parts.push("Secure");
   }
 
-  c.header(
-    "Set-Cookie",
-    parts.join("; "),
-  );
+  c.header("Set-Cookie", parts.join("; "));
 }
 
-function clearSessionCookie(
-  c: Context,
-) {
+function clearSessionCookie(c: Context) {
   const useSecureCookie = isSecureRequest(c);
 
   const parts = [
@@ -116,52 +113,34 @@ function clearSessionCookie(
     parts.push("Secure");
   }
 
-  c.header(
-    "Set-Cookie",
-    parts.join("; "),
-  );
+  c.header("Set-Cookie", parts.join("; "));
 }
 
 /* -------------------------------------------------------------------------- */
 /* Request OTP                                                                */
 /* -------------------------------------------------------------------------- */
 
-async function requestOtpController(
-  c: Context,
-  kind: AuthKind,
-) {
+async function requestOtpController(c: Context, kind: AuthKind) {
   try {
-    const body =
-      await c.req
-        .json<{
-          mobile?: string;
-          phone?: string;
-        }>()
-        .catch(
-          () =>
-            ({
-              mobile: "",
-              phone: "",
-            }),
-        );
+    const body: { mobile?: unknown; phone?: unknown } = await c.req
+      .json<{
+        mobile?: unknown;
+        phone?: unknown;
+      }>()
+      .catch(() => ({}));
 
     const phone =
-      body.phone ??
-      body.mobile ??
-      "";
+      typeof body?.phone === "string"
+        ? body.phone
+        : typeof body?.mobile === "string"
+          ? body.mobile
+          : "";
 
-    const result =
-      await requestOtp(
-        kind,
-        phone,
-        getClientIp(c),
-      );
+    const result = await requestOtp(kind, phone, getClientIp(c));
 
     return c.json({
       success: true,
-      message:
-        result.message ??
-        "کد تأیید ارسال شد.",
+      message: result.message ?? "کد تأیید ارسال شد.",
       data: result,
     });
   } catch (error) {
@@ -169,9 +148,7 @@ async function requestOtpController(
       {
         success: false,
         message:
-          error instanceof Error
-            ? error.message
-            : "خطا در ارسال کد تأیید.",
+          error instanceof Error ? error.message : "خطا در ارسال کد تأیید.",
       },
       400,
     );
@@ -182,52 +159,45 @@ async function requestOtpController(
 /* Verify OTP                                                                 */
 /* -------------------------------------------------------------------------- */
 
-async function verifyOtpController(
-  c: Context,
-  kind: AuthKind,
-) {
+async function verifyOtpController(c: Context, kind: AuthKind) {
   try {
-    const body =
-      await c.req
-        .json<{
-          mobile?: string;
-          phone?: string;
-          code?: string;
-          otp?: string;
-        }>()
-        .catch(
-          () =>
-            ({
-              mobile: "",
-              phone: "",
-              code: "",
-              otp: "",
-            }),
-        );
+    const body: {
+      mobile?: unknown;
+      phone?: unknown;
+      code?: unknown;
+      otp?: unknown;
+    } = await c.req
+      .json<{
+        mobile?: unknown;
+        phone?: unknown;
+        code?: unknown;
+        otp?: unknown;
+      }>()
+      .catch(() => ({}));
 
     const phone =
-      body.phone ??
-      body.mobile ??
-      "";
+      typeof body?.phone === "string"
+        ? body.phone
+        : typeof body?.mobile === "string"
+          ? body.mobile
+          : "";
 
     const code =
-      body.code ??
-      body.otp ??
-      "";
+      typeof body?.code === "string"
+        ? body.code
+        : typeof body?.otp === "string"
+          ? body.otp
+          : "";
 
-    const result =
-      await verifyOtp(
-        kind,
-        phone,
-        code,
-        getClientIp(c),
-        getUserAgent(c),
-      );
-
-    setSessionCookie(
-      c,
-      result.token,
+    const result = await verifyOtp(
+      kind,
+      phone,
+      code,
+      getClientIp(c),
+      getUserAgent(c),
     );
+
+    setSessionCookie(c, result.token);
 
     return c.json({
       success: true,
@@ -245,10 +215,7 @@ async function verifyOtpController(
     return c.json(
       {
         success: false,
-        message:
-          error instanceof Error
-            ? error.message
-            : "خطا در تأیید کد.",
+        message: error instanceof Error ? error.message : "خطا در تأیید کد.",
       },
       400,
     );
@@ -259,57 +226,38 @@ async function verifyOtpController(
 /* Customer                                                                    */
 /* -------------------------------------------------------------------------- */
 
-export async function requestCustomerOtp(
-  c: Context,
-) {
-  return requestOtpController(
-    c,
-    "customer",
-  );
+export async function requestCustomerOtp(c: Context) {
+  return requestOtpController(c, "customer");
 }
 
-export async function verifyCustomerOtp(
-  c: Context,
-) {
-  return verifyOtpController(
-    c,
-    "customer",
-  );
+export async function verifyCustomerOtp(c: Context) {
+  return verifyOtpController(c, "customer");
 }
 
 /* -------------------------------------------------------------------------- */
 /* Admin                                                                       */
 /* -------------------------------------------------------------------------- */
 
-export async function requestAdminOtp(
-  c: Context,
-) {
-  return requestOtpController(
-    c,
-    "admin",
-  );
+export async function requestAdminOtp(c: Context) {
+  return requestOtpController(c, "admin");
 }
 
-export async function verifyAdminOtp(
-  c: Context,
-) {
-  return verifyOtpController(
-    c,
-    "admin",
-  );
+export async function verifyAdminOtp(c: Context) {
+  return verifyOtpController(c, "admin");
 }
 
 export async function adminPasswordLoginController(c: Context) {
   try {
-    const body = await c.req.json<{
-      userLoginName?: string;
-      password?: string;
-    }>().catch(() => ({ userLoginName: "", password: "" }));
+    const body: { userLoginName?: unknown; password?: unknown } = await c.req
+      .json<{
+        userLoginName?: unknown;
+        password?: unknown;
+      }>()
+      .catch(() => ({}));
 
     const userLoginName =
-      typeof body.userLoginName === "string" ? body.userLoginName : "";
-    const password =
-      typeof body.password === "string" ? body.password : "";
+      typeof body?.userLoginName === "string" ? body.userLoginName : "";
+    const password = typeof body?.password === "string" ? body.password : "";
 
     const result = await loginAdminWithPassword(
       userLoginName,
@@ -355,46 +303,35 @@ export async function adminPasswordLoginController(c: Context) {
   }
 }
 
-
 /* -------------------------------------------------------------------------- */
 /* Logout                                                                      */
 /* -------------------------------------------------------------------------- */
 
-export async function logoutController(
-  c: Context,
-) {
+export async function logoutController(c: Context) {
   try {
-    const auth =
-      c.get("auth") as
-        | {
-            sessionId: string;
-          }
-        | undefined;
+    const auth = c.get("auth") as
+      | {
+          sessionId: string;
+        }
+      | undefined;
 
     if (auth?.sessionId) {
-      await logout(
-        auth.sessionId,
-      );
+      await logout(auth.sessionId);
     }
 
     clearSessionCookie(c);
 
     return c.json({
       success: true,
-      message:
-        "با موفقیت از حساب خارج شدید.",
+      message: "با موفقیت از حساب خارج شدید.",
     });
   } catch (error) {
-    console.error(
-      "Logout error:",
-      error,
-    );
+    console.error("Logout error:", error);
 
     return c.json(
       {
         success: false,
-        message:
-          "خطا در خروج از حساب.",
+        message: "خطا در خروج از حساب.",
       },
       500,
     );
@@ -405,24 +342,20 @@ export async function logoutController(
 /* Me                                                                          */
 /* -------------------------------------------------------------------------- */
 
-export async function meController(
-  c: Context,
-) {
+export async function meController(c: Context) {
   try {
-    const auth =
-      c.get("auth") as
-        | {
-            sessionId: string;
-            kind: AuthKind;
-          }
-        | undefined;
+    const auth = c.get("auth") as
+      | {
+          sessionId: string;
+          kind: AuthKind;
+        }
+      | undefined;
 
     if (!auth?.sessionId) {
       return c.json(
         {
           success: false,
-          message:
-            "احراز هویت انجام نشده است.",
+          message: "احراز هویت انجام نشده است.",
         },
         401,
       );
@@ -436,33 +369,27 @@ export async function meController(
      * دوباره session را از middleware
      * می‌گیریم.
      */
-    const session =
-      c.get("session") as
-        | import("./auth.service.js").SessionRecord
-        | undefined;
+    const session = c.get("session") as
+      | import("./auth.service.js").SessionRecord
+      | undefined;
 
     if (!session) {
       return c.json(
         {
           success: false,
-          message:
-            "نشست معتبر نیست.",
+          message: "نشست معتبر نیست.",
         },
         401,
       );
     }
 
-    const result =
-      await getCurrentUser(
-        session,
-      );
+    const result = await getCurrentUser(session);
 
     if (!result) {
       return c.json(
         {
           success: false,
-          message:
-            "کاربر فعال پیدا نشد.",
+          message: "کاربر فعال پیدا نشد.",
         },
         401,
       );
@@ -471,37 +398,32 @@ export async function meController(
     return c.json({
       success: true,
       data: {
-        kind:
-          result.kind,
+        kind: result.kind,
 
         user: serializeAuthUser(result.kind, result.user),
 
         session: {
-          sessionId:
-            session.sessionId,
+          sessionId: session.sessionId,
 
-          lastActivityAt:
-            session.lastActivityAt,
+          kind: session.kind,
 
-          absoluteExpiresAt:
-            session.absoluteExpiresAt,
+          createdAt: session.createdAt,
 
-          idleExpiresAt:
-            session.idleExpiresAt,
+          lastActivityAt: session.lastActivityAt,
+
+          absoluteExpiresAt: session.absoluteExpiresAt,
+
+          idleExpiresAt: session.idleExpiresAt,
         },
       },
     });
   } catch (error) {
-    console.error(
-      "Me controller error:",
-      error,
-    );
+    console.error("Me controller error:", error);
 
     return c.json(
       {
         success: false,
-        message:
-          "خطا در دریافت اطلاعات کاربر.",
+        message: "خطا در دریافت اطلاعات کاربر.",
       },
       500,
     );

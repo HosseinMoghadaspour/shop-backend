@@ -1,7 +1,7 @@
 import { prisma } from "../../lib/prisma.js";
 import type { Slider } from "./slider.types.js";
 
-async function findByType(type: number): Promise<Slider[] > {
+async function findByType(type: number): Promise<Slider[]> {
   const sliders = await prisma.siteSlider.findMany({
     where: {
       Status: true,

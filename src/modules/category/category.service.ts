@@ -1,11 +1,6 @@
-import {
-  findCategories,
-  findCategoryById
-} from "./category.repository.js";
+import { findCategories, findCategoryById } from "./category.repository.js";
 
-import type {
-  CategoryNode
-} from "./category.types.js";
+import type { CategoryNode } from "./category.types.js";
 
 export async function getCategories() {
   return findCategories();
@@ -28,7 +23,7 @@ export async function getCategoryTree(): Promise<CategoryNode[]> {
       url: category.url,
       onlineCategoryImage: category.onlineCategoryImage,
       iconName: category.iconName,
-      children: []
+      children: [],
     });
   }
 

@@ -1,9 +1,6 @@
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
-import type {
-  CreatePersonInput,
-  UpdatePersonInput,
-} from "./person.schema.js";
+import type { CreatePersonInput, UpdatePersonInput } from "./person.schema.js";
 import { randomUUID } from "node:crypto";
 
 export interface FindPersonsParams {
@@ -13,7 +10,10 @@ export interface FindPersonsParams {
   isActive?: boolean;
 }
 
-function buildPersonWhere(search?: string, isActive?: boolean): Prisma.PersonWhereInput {
+function buildPersonWhere(
+  search?: string,
+  isActive?: boolean,
+): Prisma.PersonWhereInput {
   return {
     ...(isActive !== undefined && { IsActive: isActive }),
     ...(search
@@ -42,10 +42,7 @@ export async function findMany(params: FindPersonsParams) {
   });
 }
 
-export async function count(params: {
-  search?: string;
-  isActive?: boolean;
-}) {
+export async function count(params: { search?: string; isActive?: boolean }) {
   return prisma.person.count({
     where: buildPersonWhere(params.search, params.isActive),
   });
@@ -82,10 +79,7 @@ export async function create(data: CreatePersonInput) {
   });
 }
 
-export async function update(
-  id: number,
-  data: UpdatePersonInput,
-) {
+export async function update(id: number, data: UpdatePersonInput) {
   return prisma.person.update({
     where: {
       RowID: id,
@@ -102,10 +96,7 @@ export async function remove(id: number) {
   });
 }
 
-export async function updateActiveStatus(
-  id: number,
-  isActive: boolean,
-) {
+export async function updateActiveStatus(id: number, isActive: boolean) {
   return prisma.person.update({
     where: {
       RowID: id,

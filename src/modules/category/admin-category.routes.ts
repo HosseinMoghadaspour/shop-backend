@@ -11,7 +11,19 @@ import {
 export const adminCategoryRoutes = new Hono();
 
 adminCategoryRoutes.get("/", requireAdminAuth, listAdminCategories);
-adminCategoryRoutes.patch("/:id/visibility", requireAdminAuth, changeCategoryVisibility);
-adminCategoryRoutes.patch("/:id/display-order", requireAdminAuth, changeCategoryDisplayOrder);
+adminCategoryRoutes.patch(
+  "/:id/visibility",
+  requireAdminAuth,
+  changeCategoryVisibility,
+);
+adminCategoryRoutes.patch(
+  "/:id/display-order",
+  requireAdminAuth,
+  changeCategoryDisplayOrder,
+);
 adminCategoryRoutes.patch("/:id/icon", requireAdminAuth, changeCategoryIcon);
-adminCategoryRoutes.patch("/:id/parent", requireAdminAuth, changeCategoryParent);
+adminCategoryRoutes.patch(
+  "/:id/parent",
+  requireAdminAuth,
+  changeCategoryParent,
+);

@@ -1,4 +1,3 @@
-
 import { Hono } from "hono";
 
 import { requireAdminAuth } from "../../../middleware/auth.middleware.js";

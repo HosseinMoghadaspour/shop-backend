@@ -55,109 +55,106 @@ export async function getCitiesByProvince(provinceId: number) {
 }
 
 export async function getAddressByPersonId(personId: number) {
-    const addresses = await prisma.orderDeliveryAddress.findMany({
-        where: {
-            Person_ID: personId,
-            IsActive: true,
-        },
+  const addresses = await prisma.orderDeliveryAddress.findMany({
+    where: {
+      Person_ID: personId,
+      IsActive: true,
+    },
 
+    select: {
+      RowID: true,
+      Person_ID: true,
+      DeliverToName: true,
+      DeliverToMobileNumber: true,
+      DeliverToPhoneNumber: true,
+      Adrs: true,
+      PostalCode: true,
+      IsActive: true,
+      City_ID: true,
+      Latitude: true,
+      Longitude: true,
+
+      City: {
         select: {
-            RowID: true,
-            Person_ID: true,
-            DeliverToName: true,
-            DeliverToMobileNumber: true,
-            DeliverToPhoneNumber: true,
-            Adrs: true,
-            PostalCode: true,
-            IsActive: true,
-            City_ID: true,
-            Latitude: true,
-            Longitude: true,
+          RowID: true,
+          RowName: true,
 
-            City: {
+          County: {
+            select: {
+              RowID: true,
+              RowName: true,
+
+              Province: {
                 select: {
-                    RowID: true,
-                    RowName: true,
-
-                    County: {
-                        select: {
-                            RowID: true,
-                            RowName: true,
-
-                            Province: {
-                                select: {
-                                    RowID: true,
-                                    RowName: true,
-                                },
-                            },
-                        },
-                    },
+                  RowID: true,
+                  RowName: true,
                 },
+              },
             },
+          },
         },
-    });
+      },
+    },
+  });
 
-    return addresses.map((address) => ({
-        id: Number(address.RowID),
+  return addresses.map((address) => ({
+    id: Number(address.RowID),
 
-        personId: address.Person_ID,
+    personId: address.Person_ID,
 
-        recipient: {
-            name: address.DeliverToName,
-            mobile: address.DeliverToMobileNumber,
-            phone: address.DeliverToPhoneNumber,
-        },
+    recipient: {
+      name: address.DeliverToName,
+      mobile: address.DeliverToMobileNumber,
+      phone: address.DeliverToPhoneNumber,
+    },
 
-        address: address.Adrs,
+    address: address.Adrs,
 
-        postalCode: address.PostalCode,
-        latitude: address.Latitude == null ? null : Number(address.Latitude),
-        longitude: address.Longitude == null ? null : Number(address.Longitude),
+    postalCode: address.PostalCode,
+    latitude: address.Latitude == null ? null : Number(address.Latitude),
+    longitude: address.Longitude == null ? null : Number(address.Longitude),
 
-        isActive: address.IsActive,
+    isActive: address.IsActive,
 
-        cityId: address.City_ID
-            ? Number(address.City_ID)
-            : null,
+    cityId: address.City_ID ? Number(address.City_ID) : null,
 
+    city: address.City
+      ? {
+          id: Number(address.City.RowID),
+          name: address.City.RowName,
+        }
+      : null,
 
-        city: address.City
-            ? {
-                  id: Number(address.City.RowID),
-                  name: address.City.RowName,
-              }
-            : null,
+    county: address.City?.County
+      ? {
+          id: Number(address.City.County.RowID),
+          name: address.City.County.RowName,
+        }
+      : null,
 
-        county: address.City?.County
-            ? {
-                  id: Number(address.City.County.RowID),
-                  name: address.City.County.RowName,
-              }
-            : null,
-
-        province: address.City?.County?.Province
-            ? {
-                  id: Number(
-                      address.City.County.Province.RowID
-                  ),
-                  name: address.City.County.Province.RowName,
-              }
-            : null,
-    }));
+    province: address.City?.County?.Province
+      ? {
+          id: Number(address.City.County.Province.RowID),
+          name: address.City.County.Province.RowName,
+        }
+      : null,
+  }));
 }
 
-
-export async function createAddressForPerson(personId: number, input: {
-  cityId: number;
-  deliverToName: string;
-  deliverToMobileNumber: string;
-  deliverToPhoneNumber?: string;
-  Adrs: string;
-  PostalCode?: string;
-  RowDesc?: string;
-  latitude?: number | null;
-  longitude?: number | null;
-}) {
+export async function createAddressForPerson(
+  personId: number,
+  input: {
+    cityId: number;
+    deliverToName: string;
+    deliverToMobileNumber: string;
+    deliverToPhoneNumber?: string;
+    Adrs: string;
+    PostalCode?: string;
+    RowDesc?: string;
+    latitude?: number | null;
+    longitude?: number | null;
+  },
+) {
   const city = await prisma.city.findFirst({
     where: { RowID: BigInt(input.cityId), IsActive: true },
     select: { RowID: true, County: { select: { Province_ID: true } } },
@@ -167,16 +164,30 @@ export async function createAddressForPerson(personId: number, input: {
   if (!city || provinceId == null) {
     throw new Error("شهر انتخاب‌شده معتبر نیست.");
   }
-  if (!input.deliverToName.trim() || !input.deliverToMobileNumber.trim() || !input.Adrs.trim()) {
+  if (
+    !input.deliverToName.trim() ||
+    !input.deliverToMobileNumber.trim() ||
+    !input.Adrs.trim()
+  ) {
     throw new Error("نام تحویل‌گیرنده، موبایل و آدرس الزامی است.");
   }
   if ((input.latitude == null) !== (input.longitude == null)) {
     throw new Error("طول و عرض جغرافیایی باید هر دو ثبت شوند.");
   }
-  if (input.latitude != null && (!Number.isFinite(input.latitude) || input.latitude < -90 || input.latitude > 90)) {
+  if (
+    input.latitude != null &&
+    (!Number.isFinite(input.latitude) ||
+      input.latitude < -90 ||
+      input.latitude > 90)
+  ) {
     throw new Error("عرض جغرافیایی معتبر نیست.");
   }
-  if (input.longitude != null && (!Number.isFinite(input.longitude) || input.longitude < -180 || input.longitude > 180)) {
+  if (
+    input.longitude != null &&
+    (!Number.isFinite(input.longitude) ||
+      input.longitude < -180 ||
+      input.longitude > 180)
+  ) {
     throw new Error("طول جغرافیایی معتبر نیست.");
   }
   return prisma.$transaction(async (tx) => {
@@ -193,7 +204,13 @@ export async function createAddressForPerson(personId: number, input: {
         RowDesc: input.RowDesc?.trim() || null,
         Latitude: input.latitude ?? null,
         Longitude: input.longitude ?? null,
-        FDateInsert: new Intl.DateTimeFormat("fa-IR-u-nu-latn", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()).replaceAll("-", "/"),
+        FDateInsert: new Intl.DateTimeFormat("fa-IR-u-nu-latn", {
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        })
+          .format(new Date())
+          .replaceAll("-", "/"),
         FTimeInsert: new Date().toTimeString().slice(0, 5),
       },
       select: { RowID: true },

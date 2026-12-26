@@ -105,9 +105,7 @@ export async function rejectPaymentReceiptForAdmin(c: Context) {
       {
         success: false,
         message:
-          error instanceof Error
-            ? error.message
-            : "رد رسید پرداخت ناموفق بود.",
+          error instanceof Error ? error.message : "رد رسید پرداخت ناموفق بود.",
       },
       400,
     );

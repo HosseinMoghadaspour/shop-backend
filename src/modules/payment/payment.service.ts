@@ -1,26 +1,14 @@
 import { prisma } from "../../lib/prisma.js";
+import { createWarehouseDocumentForPaidOrder } from "../orders/orders.service.js";
 import { Prisma } from "../../generated/prisma/client.js";
+import { PAYMENT_METHOD, PAYMENT_STATUS } from "./payment.constants.js";
 import type {
   PaymentMethodDetailResponse,
   PaymentMethodResponse,
   PaymentStatusResponse,
 } from "./payment.types.js";
 
-export const PAYMENT_METHOD = {
-  CARD_TO_CARD: 1,
-  PAY_IN_PLACE: 2,
-  ZARINPAL: 3,
-  BEHPARDKHT: 4,
-  SADAD: 5,
-  PASARGAD: 6,
-} as const;
-
-export const PAYMENT_STATUS = {
-  PENDING: 1,
-  PAY_IN_PLACE: 2,
-  PAID: 3,
-  NOT_PAID: 4,
-} as const;
+export { PAYMENT_METHOD, PAYMENT_STATUS };
 
 export interface CardToCardReceiptInput {
   bankAccountId: number;
@@ -34,27 +22,26 @@ export interface CardToCardReceiptInput {
   lastFourDigits: string;
 }
 
-
-export async function getPaymentMethods(): Promise<
-  PaymentMethodResponse[]
-> {
-  const methods =
-    await prisma.fix_OrderPaymentMethod.findMany({
-      where: {
-        IsActive: true,
+export async function getPaymentMethods(): Promise<PaymentMethodResponse[]> {
+  const methods = await prisma.fix_OrderPaymentMethod.findMany({
+    where: {
+      IsActive: true,
+      EnName: {
+        in: ["CardToCard", "payInPlace"],
       },
+    },
 
-      select: {
-        RowID: true,
-        RowName: true,
-        RowDesc: true,
-        OnlinePayType: true,
-      },
+    select: {
+      RowID: true,
+      RowName: true,
+      RowDesc: true,
+      OnlinePayType: true,
+    },
 
-      orderBy: {
-        RowID: "asc",
-      },
-    });
+    orderBy: {
+      RowID: "asc",
+    },
+  });
 
   return methods.map((method) => ({
     rowId: method.RowID,
@@ -64,36 +51,29 @@ export async function getPaymentMethods(): Promise<
   }));
 }
 
-
 export async function getActivePaymentMethod(
   paymentMethodId: number,
 ): Promise<PaymentMethodDetailResponse> {
-  if (
-    !Number.isInteger(paymentMethodId) ||
-    paymentMethodId <= 0
-  ) {
+  if (!Number.isInteger(paymentMethodId) || paymentMethodId <= 0) {
     throw new Error("شناسه روش پرداخت نامعتبر است.");
   }
 
-  const method =
-    await prisma.fix_OrderPaymentMethod.findFirst({
-      where: {
-        RowID: paymentMethodId,
-        IsActive: true,
-      },
+  const method = await prisma.fix_OrderPaymentMethod.findFirst({
+    where: {
+      RowID: paymentMethodId,
+      IsActive: true,
+    },
 
-      select: {
-        RowID: true,
-        RowName: true,
-        RowDesc: true,
-        OnlinePayType: true,
-      },
-    });
+    select: {
+      RowID: true,
+      RowName: true,
+      RowDesc: true,
+      OnlinePayType: true,
+    },
+  });
 
   if (!method) {
-    throw new Error(
-      "روش پرداخت انتخاب‌شده وجود ندارد یا غیرفعال است.",
-    );
+    throw new Error("روش پرداخت انتخاب‌شده وجود ندارد یا غیرفعال است.");
   }
 
   return {
@@ -101,26 +81,22 @@ export async function getActivePaymentMethod(
     name: method.RowName,
     description: method.RowDesc,
     onlinePayType: method.OnlinePayType,
-    isOnline: method.OnlinePayType !== null &&
-      method.OnlinePayType > 0,
+    isOnline: method.OnlinePayType !== null && method.OnlinePayType > 0,
   };
 }
 
-export async function getPaymentStatuses(): Promise<
-  PaymentStatusResponse[]
-> {
-  const statuses =
-    await prisma.fix_OrderPaymentConfirmationStatus.findMany({
-      select: {
-        RowID: true,
-        RowName: true,
-        RowDesc: true,
-      },
+export async function getPaymentStatuses(): Promise<PaymentStatusResponse[]> {
+  const statuses = await prisma.fix_OrderPaymentConfirmationStatus.findMany({
+    select: {
+      RowID: true,
+      RowName: true,
+      RowDesc: true,
+    },
 
-      orderBy: {
-        RowID: "asc",
-      },
-    });
+    orderBy: {
+      RowID: "asc",
+    },
+  });
 
   return statuses.map((status) => ({
     rowId: status.RowID,
@@ -129,29 +105,24 @@ export async function getPaymentStatuses(): Promise<
   }));
 }
 
-
 export async function getPaymentStatus(
   statusId: number,
 ): Promise<PaymentStatusResponse> {
-  if (
-    !Number.isInteger(statusId) ||
-    statusId <= 0
-  ) {
+  if (!Number.isInteger(statusId) || statusId <= 0) {
     throw new Error("شناسه وضعیت پرداخت نامعتبر است.");
   }
 
-  const status =
-    await prisma.fix_OrderPaymentConfirmationStatus.findUnique({
-      where: {
-        RowID: statusId,
-      },
+  const status = await prisma.fix_OrderPaymentConfirmationStatus.findUnique({
+    where: {
+      RowID: statusId,
+    },
 
-      select: {
-        RowID: true,
-        RowName: true,
-        RowDesc: true,
-      },
-    });
+    select: {
+      RowID: true,
+      RowName: true,
+      RowDesc: true,
+    },
+  });
 
   if (!status) {
     throw new Error("وضعیت پرداخت پیدا نشد.");
@@ -187,17 +158,11 @@ export async function markOrderAsPaid(
     throw new Error("سفارش پیدا نشد.");
   }
 
-  if (
-    order.Fix_OrderPaymentConfirmationStatus_ID ===
-    PAYMENT_STATUS.PAID
-  ) {
+  if (order.Fix_OrderPaymentConfirmationStatus_ID === PAYMENT_STATUS.PAID) {
     return;
   }
 
-  if (
-    order.PayablePrice == null ||
-    Number(order.PayablePrice) !== amount
-  ) {
+  if (order.PayablePrice == null || Number(order.PayablePrice) !== amount) {
     throw new Error("مبلغ پرداخت با مبلغ سفارش مطابقت ندارد.");
   }
 
@@ -206,17 +171,14 @@ export async function markOrderAsPaid(
       RowID: orderId,
     },
     data: {
-      Fix_OrderPaymentConfirmationStatus_ID:
-        PAYMENT_STATUS.PAID,
+      Fix_OrderPaymentConfirmationStatus_ID: PAYMENT_STATUS.PAID,
 
       PaymentConfirmationAmount: amount,
     },
   });
 }
 
-export async function markOrderAsNotPaid(
-  orderId: bigint,
-): Promise<void> {
+export async function markOrderAsNotPaid(orderId: bigint): Promise<void> {
   const order = await prisma.orderH.findUnique({
     where: {
       RowID: orderId,
@@ -231,13 +193,8 @@ export async function markOrderAsNotPaid(
     throw new Error("سفارش پیدا نشد.");
   }
 
-  if (
-    order.Fix_OrderPaymentConfirmationStatus_ID ===
-    PAYMENT_STATUS.PAID
-  ) {
-    throw new Error(
-      "سفارش قبلاً پرداخت شده و قابل تغییر نیست.",
-    );
+  if (order.Fix_OrderPaymentConfirmationStatus_ID === PAYMENT_STATUS.PAID) {
+    throw new Error("سفارش قبلاً پرداخت شده و قابل تغییر نیست.");
   }
 
   await prisma.orderH.update({
@@ -245,12 +202,10 @@ export async function markOrderAsNotPaid(
       RowID: orderId,
     },
     data: {
-      Fix_OrderPaymentConfirmationStatus_ID:
-        PAYMENT_STATUS.NOT_PAID,
+      Fix_OrderPaymentConfirmationStatus_ID: PAYMENT_STATUS.NOT_PAID,
     },
   });
 }
-
 
 function getPaymentMethodType(
   enName: string | null,
@@ -269,16 +224,11 @@ function getPaymentMethodType(
       return "GATEWAY";
 
     default:
-      throw new Error(
-        "روش پرداخت پشتیبانی نمی‌شود.",
-      );
+      throw new Error("روش پرداخت پشتیبانی نمی‌شود.");
   }
 }
 
-export async function startPayment(
-  customerId: number,
-  orderId: bigint,
-) {
+export async function startPayment(customerId: number, orderId: bigint) {
   if (!Number.isInteger(customerId) || customerId <= 0) {
     throw new Error("شناسه مشتری نامعتبر است.");
   }
@@ -318,9 +268,27 @@ export async function startPayment(
   });
 
   if (!order) {
-    throw new Error(
-      "سفارش پیدا نشد یا متعلق به این مشتری نیست.",
-    );
+    throw new Error("سفارش پیدا نشد یا متعلق به این مشتری نیست.");
+  }
+
+  const isCompletedPayInPlace =
+    order.Fix_OrderPaymentMethod?.EnName === "payInPlace" &&
+    order.Fix_OrderPaymentConfirmationStatus_ID ===
+      PAYMENT_STATUS.PAY_IN_PLACE &&
+    order.SiteOrderWorkflow?.Status === 4;
+
+  if (isCompletedPayInPlace && order.Fix_OrderPaymentMethod) {
+    return {
+      orderId: order.RowID.toString(),
+      paymentMethodId: order.Fix_OrderPaymentMethod.RowID,
+      paymentMethodName: order.Fix_OrderPaymentMethod.RowName,
+      paymentMethodType: "PAY_IN_PLACE" as const,
+      paymentStatusId: PAYMENT_STATUS.PAY_IN_PLACE,
+      paymentStatusName:
+        order.Fix_OrderPaymentConfirmationStatus?.RowName || "پرداخت در محل",
+      payableAmount: Number(order.PayablePrice ?? 0),
+      message: "سفارش با روش پرداخت در محل ثبت شده است.",
+    };
   }
 
   if (order.SiteOrderWorkflow?.Status !== 3) {
@@ -328,97 +296,91 @@ export async function startPayment(
   }
 
   if (!order.Fix_OrderPaymentMethod_ID) {
-    throw new Error(
-      "روش پرداخت برای این سفارش مشخص نشده است.",
-    );
+    throw new Error("روش پرداخت برای این سفارش مشخص نشده است.");
   }
 
   if (!order.Fix_OrderPaymentMethod) {
-    throw new Error(
-      "روش پرداخت سفارش پیدا نشد.",
-    );
+    throw new Error("روش پرداخت سفارش پیدا نشد.");
   }
 
   if (!order.Fix_OrderPaymentMethod.IsActive) {
-    throw new Error(
-      "روش پرداخت انتخاب‌شده غیرفعال است.",
-    );
+    throw new Error("روش پرداخت انتخاب‌شده غیرفعال است.");
   }
 
-  if (
-    order.PayablePrice == null ||
-    Number(order.PayablePrice) <= 0
-  ) {
-    throw new Error(
-      "مبلغ قابل پرداخت سفارش نامعتبر است.",
-    );
+  if (order.PayablePrice == null || Number(order.PayablePrice) <= 0) {
+    throw new Error("مبلغ قابل پرداخت سفارش نامعتبر است.");
   }
 
-  if (
-    order.Fix_OrderPaymentConfirmationStatus_ID ===
-    PAYMENT_STATUS.PAID
-  ) {
-    throw new Error(
-      "این سفارش قبلاً پرداخت شده است.",
-    );
+  if (order.Fix_OrderPaymentConfirmationStatus_ID === PAYMENT_STATUS.PAID) {
+    throw new Error("این سفارش قبلاً پرداخت شده است.");
   }
 
-  const methodType = getPaymentMethodType(
-    order.Fix_OrderPaymentMethod.EnName,
-  );
+  const methodType = getPaymentMethodType(order.Fix_OrderPaymentMethod.EnName);
+
+  if (methodType === "GATEWAY") {
+    throw new Error("پرداخت آنلاین از طریق درگاه بانکی هنوز فعال نشده است.");
+  }
 
   /*
    * پرداخت در محل
    */
   if (methodType === "PAY_IN_PLACE") {
-    const updatedOrder = await prisma.orderH.update({
-      where: {
-        RowID: order.RowID,
-      },
-
-      data: {
-        Fix_OrderPaymentConfirmationStatus_ID:
-          PAYMENT_STATUS.PAY_IN_PLACE,
-      },
-
-      select: {
-        RowID: true,
-        Fix_OrderPaymentConfirmationStatus_ID: true,
-
-        Fix_OrderPaymentConfirmationStatus: {
-          select: {
-            RowID: true,
-            RowName: true,
+    const updatedOrder = await prisma.$transaction(async (tx) => {
+      const updated = await tx.orderH.updateMany({
+        where: {
+          RowID: order.RowID,
+          Fix_OrderPaymentConfirmationStatus_ID: {
+            in: [
+              PAYMENT_STATUS.PENDING,
+              PAYMENT_STATUS.PAY_IN_PLACE,
+              PAYMENT_STATUS.NOT_PAID,
+            ],
           },
         },
-      },
+        data: {
+          Fix_OrderPaymentConfirmationStatus_ID: PAYMENT_STATUS.PAY_IN_PLACE,
+        },
+      });
+
+      if (updated.count !== 1) {
+        throw new Error("وضعیت پرداخت این سفارش قابل تغییر نیست.");
+      }
+
+      await createWarehouseDocumentForPaidOrder(tx, order.RowID);
+
+      return tx.orderH.findUniqueOrThrow({
+        where: { RowID: order.RowID },
+        select: {
+          RowID: true,
+          Fix_OrderPaymentConfirmationStatus_ID: true,
+          Fix_OrderPaymentConfirmationStatus: {
+            select: {
+              RowID: true,
+              RowName: true,
+            },
+          },
+        },
+      });
     });
 
     return {
       orderId: updatedOrder.RowID.toString(),
 
-      paymentMethodId:
-        order.Fix_OrderPaymentMethod.RowID,
+      paymentMethodId: order.Fix_OrderPaymentMethod.RowID,
 
-      paymentMethodName:
-        order.Fix_OrderPaymentMethod.RowName,
+      paymentMethodName: order.Fix_OrderPaymentMethod.RowName,
 
       paymentMethodType: methodType,
 
-      paymentStatusId:
-        updatedOrder
-          .Fix_OrderPaymentConfirmationStatus_ID!,
+      paymentStatusId: updatedOrder.Fix_OrderPaymentConfirmationStatus_ID!,
 
       paymentStatusName:
-        updatedOrder
-          .Fix_OrderPaymentConfirmationStatus
-          ?.RowName ?? "پرداخت در محل",
+        updatedOrder.Fix_OrderPaymentConfirmationStatus?.RowName ??
+        "پرداخت در محل",
 
-      payableAmount:
-        Number(order.PayablePrice),
+      payableAmount: Number(order.PayablePrice),
 
-      message:
-        "سفارش با روش پرداخت در محل ثبت شد.",
+      message: "سفارش با روش پرداخت در محل ثبت شد.",
     };
   }
 
@@ -429,25 +391,19 @@ export async function startPayment(
     return {
       orderId: order.RowID.toString(),
 
-      paymentMethodId:
-        order.Fix_OrderPaymentMethod.RowID,
+      paymentMethodId: order.Fix_OrderPaymentMethod.RowID,
 
-      paymentMethodName:
-        order.Fix_OrderPaymentMethod.RowName,
+      paymentMethodName: order.Fix_OrderPaymentMethod.RowName,
 
       paymentMethodType: methodType,
 
-      paymentStatusId:
-        PAYMENT_STATUS.PENDING,
+      paymentStatusId: PAYMENT_STATUS.PENDING,
 
-      paymentStatusName:
-        "در انتظار پرداخت",
+      paymentStatusName: "در انتظار پرداخت",
 
-      payableAmount:
-        Number(order.PayablePrice),
+      payableAmount: Number(order.PayablePrice),
 
-      message:
-        "اطلاعات پرداخت کارت به کارت را مشاهده کنید.",
+      message: "اطلاعات پرداخت کارت به کارت را مشاهده کنید.",
     };
   }
 
@@ -457,28 +413,21 @@ export async function startPayment(
   return {
     orderId: order.RowID.toString(),
 
-    paymentMethodId:
-      order.Fix_OrderPaymentMethod.RowID,
+    paymentMethodId: order.Fix_OrderPaymentMethod.RowID,
 
-    paymentMethodName:
-      order.Fix_OrderPaymentMethod.RowName,
+    paymentMethodName: order.Fix_OrderPaymentMethod.RowName,
 
     paymentMethodType: methodType,
 
-    paymentStatusId:
-      PAYMENT_STATUS.PENDING,
+    paymentStatusId: PAYMENT_STATUS.PENDING,
 
-    paymentStatusName:
-      "در انتظار پرداخت",
+    paymentStatusName: "در انتظار پرداخت",
 
-    payableAmount:
-      Number(order.PayablePrice),
+    payableAmount: Number(order.PayablePrice),
 
-    message:
-      "درخواست پرداخت اینترنتی آماده ارسال به درگاه است.",
+    message: "درخواست پرداخت اینترنتی آماده ارسال به درگاه است.",
   };
 }
-
 
 export async function getPublicBankAccounts() {
   const accounts = await prisma.bankAccount.findMany({
@@ -511,12 +460,8 @@ export async function getPublicBankAccounts() {
 
 function normalizeDigits(value: string): string {
   return value
-    .replace(/[۰-۹]/g, (digit) =>
-      String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)),
-    )
-    .replace(/[٠-٩]/g, (digit) =>
-      String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)),
-    );
+    .replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)));
 }
 
 export async function submitCardToCardReceipt(
@@ -595,16 +540,12 @@ export async function submitCardToCardReceipt(
     throw new Error("ابتدا باید مبلغ نهایی سفارش را تأیید کنید.");
   }
 
-  if (
-    order.Fix_OrderPaymentConfirmationStatus_ID ===
-    PAYMENT_STATUS.PAID
-  ) {
+  if (order.Fix_OrderPaymentConfirmationStatus_ID === PAYMENT_STATUS.PAID) {
     throw new Error("این سفارش قبلاً پرداخت شده است.");
   }
 
   if (
-    order.Fix_OrderPaymentConfirmationStatus_ID ===
-    PAYMENT_STATUS.PAY_IN_PLACE
+    order.Fix_OrderPaymentConfirmationStatus_ID === PAYMENT_STATUS.PAY_IN_PLACE
   ) {
     throw new Error("این سفارش برای پرداخت در محل ثبت شده است.");
   }
@@ -646,8 +587,7 @@ export async function submitCardToCardReceipt(
       DepositMinute: minute,
       DepositLastFourDigitsOfCreditCard: lastFourDigits,
 
-      Fix_OrderPaymentConfirmationStatus_ID:
-        PAYMENT_STATUS.PENDING,
+      Fix_OrderPaymentConfirmationStatus_ID: PAYMENT_STATUS.PENDING,
     },
   });
 

@@ -3,9 +3,19 @@ import { z } from "zod";
 import { prisma } from "../../lib/prisma.js";
 
 const profileSchema = z.object({
-  fullName: z.string().trim().min(3, "نام و نام خانوادگی را کامل وارد کنید.").max(100),
+  fullName: z
+    .string()
+    .trim()
+    .min(3, "نام و نام خانوادگی را کامل وارد کنید.")
+    .max(100),
   phoneNumber: z.string().trim().max(200).optional().or(z.literal("")),
-  email: z.string().trim().email("ایمیل معتبر نیست.").max(200).optional().or(z.literal("")),
+  email: z
+    .string()
+    .trim()
+    .email("ایمیل معتبر نیست.")
+    .max(200)
+    .optional()
+    .or(z.literal("")),
   nationalCode: z.string().trim().max(200).optional().or(z.literal("")),
 });
 
@@ -33,13 +43,19 @@ function serialize(person: {
     phoneNumber: person.PhoneNumber ?? "",
     email: person.Email ?? "",
     nationalCode: person.NationalCode ?? "",
-    isComplete: Boolean(person.RowName?.trim() && person.RowName !== "مشتری" && mobile),
+    isComplete: Boolean(
+      person.RowName?.trim() && person.RowName !== "مشتری" && mobile,
+    ),
   };
 }
 
 export async function getMyProfile(c: Context) {
   const customerId = getCustomerId(c);
-  if (!customerId) return c.json({ success: false, message: "احراز هویت انجام نشده است." }, 401);
+  if (!customerId)
+    return c.json(
+      { success: false, message: "احراز هویت انجام نشده است." },
+      401,
+    );
 
   const person = await prisma.person.findFirst({
     where: { RowID: customerId, IsActive: true },
@@ -53,28 +69,38 @@ export async function getMyProfile(c: Context) {
       NationalCode: true,
     },
   });
-  if (!person) return c.json({ success: false, message: "حساب کاربری پیدا نشد." }, 404);
+  if (!person)
+    return c.json({ success: false, message: "حساب کاربری پیدا نشد." }, 404);
   return c.json({ success: true, data: serialize(person) });
 }
 
 export async function updateMyProfile(c: Context) {
   const customerId = getCustomerId(c);
-  if (!customerId) return c.json({ success: false, message: "احراز هویت انجام نشده است." }, 401);
+  if (!customerId)
+    return c.json(
+      { success: false, message: "احراز هویت انجام نشده است." },
+      401,
+    );
 
   const body = await c.req.json().catch(() => null);
   const parsed = profileSchema.safeParse(body);
   if (!parsed.success) {
-    return c.json({
-      success: false,
-      message: parsed.error.issues[0]?.message ?? "اطلاعات حساب کاربری معتبر نیست.",
-    }, 400);
+    return c.json(
+      {
+        success: false,
+        message:
+          parsed.error.issues[0]?.message ?? "اطلاعات حساب کاربری معتبر نیست.",
+      },
+      400,
+    );
   }
 
   const existing = await prisma.person.findFirst({
     where: { RowID: customerId, IsActive: true },
     select: { RowID: true },
   });
-  if (!existing) return c.json({ success: false, message: "حساب کاربری پیدا نشد." }, 404);
+  if (!existing)
+    return c.json({ success: false, message: "حساب کاربری پیدا نشد." }, 404);
 
   const person = await prisma.person.update({
     where: { RowID: customerId },
@@ -95,5 +121,9 @@ export async function updateMyProfile(c: Context) {
       NationalCode: true,
     },
   });
-  return c.json({ success: true, message: "اطلاعات حساب کاربری ذخیره شد.", data: serialize(person) });
+  return c.json({
+    success: true,
+    message: "اطلاعات حساب کاربری ذخیره شد.",
+    data: serialize(person),
+  });
 }

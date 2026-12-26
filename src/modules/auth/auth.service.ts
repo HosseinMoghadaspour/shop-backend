@@ -2,6 +2,12 @@ import crypto from "node:crypto";
 
 import { prisma } from "../../lib/prisma.js";
 import { redis } from "../../lib/redis.js";
+import {
+  hashAdminPassword,
+  isAdminPasswordHash,
+  spendPasswordHashWork,
+  verifyAdminPasswordHash,
+} from "../../shared/utils/password.js";
 import { create as createPerson } from "../persons/person.repository.js";
 
 /* -------------------------------------------------------------------------- */
@@ -31,11 +37,9 @@ export interface SessionRecord {
 
 export const SESSION_COOKIE_NAME = "shop_session";
 
-export const CUSTOMER_SESSION_TTL_SECONDS =
-  60 * 60 * 24 * 30;
+export const CUSTOMER_SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 
-export const SESSION_TTL_SECONDS =
-  CUSTOMER_SESSION_TTL_SECONDS;
+export const SESSION_TTL_SECONDS = CUSTOMER_SESSION_TTL_SECONDS;
 
 const OTP_TTL_SECONDS = 60 * 3;
 const OTP_COOLDOWN_SECONDS = 60;
@@ -47,19 +51,15 @@ const OTP_PHONE_WINDOW_SECONDS = 60 * 15;
 const OTP_IP_LIMIT = 20;
 const OTP_IP_WINDOW_SECONDS = 60 * 15;
 
-const CUSTOMER_ABSOLUTE_SECONDS =
-  60 * 60 * 24 * 30;
+const CUSTOMER_ABSOLUTE_SECONDS = 60 * 60 * 24 * 30;
 
-const CUSTOMER_IDLE_SECONDS =
-  60 * 60 * 24 * 7;
+const CUSTOMER_IDLE_SECONDS = 60 * 60 * 24 * 7;
 
 // Admin sessions expire after 30 days without activity.
 // The one-year absolute cap is a safety limit for continuously active sessions.
-const ADMIN_ABSOLUTE_SECONDS =
-  60 * 60 * 24 * 365;
+const ADMIN_ABSOLUTE_SECONDS = 60 * 60 * 24 * 365;
 
-const ADMIN_IDLE_SECONDS =
-  60 * 60 * 24 * 30;
+const ADMIN_IDLE_SECONDS = 60 * 60 * 24 * 30;
 
 const MAX_USER_AGENT_LENGTH = 512;
 
@@ -67,44 +67,27 @@ const MAX_USER_AGENT_LENGTH = 512;
 /* Redis Keys                                                                 */
 /* -------------------------------------------------------------------------- */
 
-function otpKey(
-  kind: AuthKind,
-  phone: string,
-) {
+function otpKey(kind: AuthKind, phone: string) {
   return `auth:otp:${kind}:${phone}`;
 }
 
-function otpCooldownKey(
-  kind: AuthKind,
-  phone: string,
-) {
+function otpCooldownKey(kind: AuthKind, phone: string) {
   return `auth:otp:cooldown:${kind}:${phone}`;
 }
 
-function otpPhoneRateKey(
-  kind: AuthKind,
-  phone: string,
-) {
+function otpPhoneRateKey(kind: AuthKind, phone: string) {
   return `auth:otp:rate:phone:${kind}:${phone}`;
 }
 
-function otpIpRateKey(
-  kind: AuthKind,
-  ip: string,
-) {
+function otpIpRateKey(kind: AuthKind, ip: string) {
   return `auth:otp:rate:ip:${kind}:${ip}`;
 }
 
-function sessionKey(
-  tokenHash: string,
-) {
+function sessionKey(tokenHash: string) {
   return `auth:session:${tokenHash}`;
 }
 
-function sessionOwnerKey(
-  kind: AuthKind,
-  userId: number,
-) {
+function sessionOwnerKey(kind: AuthKind, userId: number) {
   return `auth:sessions:${kind}:${userId}`;
 }
 
@@ -115,9 +98,7 @@ function sessionOwnerKey(
 function getAuthSecret(): string {
   // Prefer the legacy variable first to preserve existing session hashes
   // on deployments that already have AUTH_SECRET configured.
-  const secret =
-    process.env.AUTH_SECRET ??
-    process.env.AUTH_SESSION_SECRET;
+  const secret = process.env.AUTH_SECRET ?? process.env.AUTH_SESSION_SECRET;
 
   if (!secret) {
     if (process.env.NODE_ENV === "production") {
@@ -136,36 +117,21 @@ function getAuthSecret(): string {
 /* Crypto                                                                     */
 /* -------------------------------------------------------------------------- */
 
-function hashToken(
-  token: string,
-): string {
+function hashToken(token: string): string {
   return crypto
-    .createHmac(
-      "sha256",
-      getAuthSecret(),
-    )
+    .createHmac("sha256", getAuthSecret())
     .update(token)
     .digest("hex");
 }
 
-function hashOtp(
-  kind: AuthKind,
-  phone: string,
-  otp: string,
-): string {
+function hashOtp(kind: AuthKind, phone: string, otp: string): string {
   return crypto
-    .createHmac(
-      "sha256",
-      getAuthSecret(),
-    )
+    .createHmac("sha256", getAuthSecret())
     .update(`${kind}:${phone}:${otp}`)
     .digest("hex");
 }
 
-function safeEqual(
-  a: string,
-  b: string,
-): boolean {
+function safeEqual(a: string, b: string): boolean {
   const aa = Buffer.from(a, "utf8");
   const bb = Buffer.from(b, "utf8");
 
@@ -173,36 +139,20 @@ function safeEqual(
     return false;
   }
 
-  return crypto.timingSafeEqual(
-    aa,
-    bb,
-  );
+  return crypto.timingSafeEqual(aa, bb);
 }
 
 function generateSessionToken(): string {
-  return crypto
-    .randomBytes(32)
-    .toString("base64url");
+  return crypto.randomBytes(32).toString("base64url");
 }
 
 function generateSessionId(): string {
-  return crypto
-    .randomBytes(16)
-    .toString("hex");
+  return crypto.randomBytes(16).toString("hex");
 }
 
 function generateOtp(): string {
-  return crypto
-    .randomInt(100000, 1000000)
-    .toString();
+  return crypto.randomInt(100000, 1000000).toString();
 }
-
-const ADMIN_PASSWORD_SCRYPT_OPTIONS = {
-  N: 1 << 14,
-  r: 8,
-  p: 1,
-  maxmem: 64 * 1024 * 1024,
-};
 
 const ADMIN_PASSWORD_RATE_WINDOW_SECONDS = 60 * 15;
 const ADMIN_PASSWORD_USERNAME_LIMIT = 5;
@@ -216,77 +166,10 @@ class AuthRateLimitError extends Error {
   }
 }
 
-function hashAdminPassword(password: string): string {
-  const salt = crypto.randomBytes(16);
-  const derivedKey = crypto.scryptSync(
-    password,
-    salt,
-    64,
-    ADMIN_PASSWORD_SCRYPT_OPTIONS,
-  );
-
-  return "scrypt$" + salt.toString("base64url") + "$" + derivedKey.toString("base64url");
-}
-
-/**
- * Performs one full scrypt derivation without using the result. Failure paths
- * call it so response timing stays close to a real password check and does not
- * reveal whether the account exists or which credential format it uses.
- */
-function spendPasswordHashWork(password: string): void {
-  crypto.scryptSync(
-    password,
-    Buffer.alloc(16),
-    64,
-    ADMIN_PASSWORD_SCRYPT_OPTIONS,
-  );
-}
-
-function isAdminPasswordHash(value: string | null | undefined): value is string {
-  if (!value) return false;
-
-  const [algorithm, saltValue, keyValue, ...extra] = value.split("$");
-  if (
-    algorithm !== "scrypt" ||
-    !saltValue ||
-    !keyValue ||
-    extra.length > 0
-  ) {
-    return false;
-  }
-
-  try {
-    return (
-      Buffer.from(saltValue, "base64url").length === 16 &&
-      Buffer.from(keyValue, "base64url").length === 64
-    );
-  } catch {
-    return false;
-  }
-}
-
-function verifyAdminPasswordHash(password: string, storedHash: string): boolean {
-  try {
-    if (!isAdminPasswordHash(storedHash)) return false;
-
-    const [, saltValue, keyValue] = storedHash.split("$");
-    const salt = Buffer.from(saltValue, "base64url");
-    const expectedKey = Buffer.from(keyValue, "base64url");
-
-    const actualKey = crypto.scryptSync(
-      password,
-      salt,
-      expectedKey.length,
-      ADMIN_PASSWORD_SCRYPT_OPTIONS,
-    );
-
-    return crypto.timingSafeEqual(expectedKey, actualKey);
-  } catch {
-    return false;
-  }
-}
-
-async function incrementRateCounter(key: string, limit: number): Promise<boolean> {
+async function incrementRateCounter(
+  key: string,
+  limit: number,
+): Promise<boolean> {
   const count = await redis.incr(key);
 
   if (count === 1) {
@@ -300,44 +183,29 @@ async function incrementRateCounter(key: string, limit: number): Promise<boolean
 /* Helpers                                                                    */
 /* -------------------------------------------------------------------------- */
 
-export function normalizePhone(
-  phone: string,
-): string {
-  return phone
-    .trim()
-    .replace(/\s+/g, "");
+export function normalizePhone(phone: string): string {
+  return phone.trim().replace(/\s+/g, "");
 }
 
-function normalizeUserAgent(
-  userAgent?: string,
-): string | undefined {
+function normalizeUserAgent(userAgent?: string): string | undefined {
   if (!userAgent) {
     return undefined;
   }
 
-  return userAgent.slice(
-    0,
-    MAX_USER_AGENT_LENGTH,
-  );
+  return userAgent.slice(0, MAX_USER_AGENT_LENGTH);
 }
 
-function getSessionConfig(
-  kind: AuthKind,
-) {
+function getSessionConfig(kind: AuthKind) {
   if (kind === "admin") {
     return {
-      absoluteSeconds:
-        ADMIN_ABSOLUTE_SECONDS,
-      idleSeconds:
-        ADMIN_IDLE_SECONDS,
+      absoluteSeconds: ADMIN_ABSOLUTE_SECONDS,
+      idleSeconds: ADMIN_IDLE_SECONDS,
     };
   }
 
   return {
-    absoluteSeconds:
-      CUSTOMER_ABSOLUTE_SECONDS,
-    idleSeconds:
-      CUSTOMER_IDLE_SECONDS,
+    absoluteSeconds: CUSTOMER_ABSOLUTE_SECONDS,
+    idleSeconds: CUSTOMER_IDLE_SECONDS,
   };
 }
 
@@ -345,11 +213,8 @@ function getSessionConfig(
 /* Customer / Admin Lookup                                                    */
 /* -------------------------------------------------------------------------- */
 
-export async function findCustomer(
-  phone: string,
-) {
-  const normalizedPhone =
-    normalizePhone(phone);
+export async function findCustomer(phone: string) {
+  const normalizedPhone = normalizePhone(phone);
 
   return prisma.person.findFirst({
     where: {
@@ -357,34 +222,26 @@ export async function findCustomer(
 
       OR: [
         {
-          MobileNumber:
-            normalizedPhone,
+          MobileNumber: normalizedPhone,
         },
         {
-          MobileForSMS:
-            normalizedPhone,
+          MobileForSMS: normalizedPhone,
         },
       ],
     },
   });
 }
 
-export async function findAdmin(
-  phone: string,
-) {
-  const normalizedPhone =
-    normalizePhone(phone);
+export async function findAdmin(phone: string) {
+  const normalizedPhone = normalizePhone(phone);
 
   return prisma.userInfo.findFirst({
     where: {
-      Mobile:
-        normalizedPhone,
+      Mobile: normalizedPhone,
 
-      IsActive:
-        true,
+      IsActive: true,
 
-      IsAdmin:
-        true,
+      IsAdmin: true,
     },
   });
 }
@@ -393,59 +250,31 @@ export async function findAdmin(
 /* OTP Rate Limit                                                             */
 /* -------------------------------------------------------------------------- */
 
-async function checkOtpRateLimit(
-  kind: AuthKind,
-  phone: string,
-  ip: string,
-) {
-  const phoneKey =
-    otpPhoneRateKey(
-      kind,
-      phone,
-    );
+async function checkOtpRateLimit(kind: AuthKind, phone: string, ip: string) {
+  const phoneKey = otpPhoneRateKey(kind, phone);
 
-  const ipKey =
-    otpIpRateKey(
-      kind,
-      ip,
-    );
+  const ipKey = otpIpRateKey(kind, ip);
 
-  const phoneCount =
-    await redis.incr(phoneKey);
+  const phoneCount = await redis.incr(phoneKey);
 
   if (phoneCount === 1) {
-    await redis.expire(
-      phoneKey,
-      OTP_PHONE_WINDOW_SECONDS,
-    );
+    await redis.expire(phoneKey, OTP_PHONE_WINDOW_SECONDS);
   }
 
-  if (
-    phoneCount >
-    OTP_PHONE_LIMIT
-  ) {
+  if (phoneCount > OTP_PHONE_LIMIT) {
     throw new Error(
       "تعداد درخواست کد تأیید برای این شماره بیش از حد مجاز است.",
     );
   }
 
-  const ipCount =
-    await redis.incr(ipKey);
+  const ipCount = await redis.incr(ipKey);
 
   if (ipCount === 1) {
-    await redis.expire(
-      ipKey,
-      OTP_IP_WINDOW_SECONDS,
-    );
+    await redis.expire(ipKey, OTP_IP_WINDOW_SECONDS);
   }
 
-  if (
-    ipCount >
-    OTP_IP_LIMIT
-  ) {
-    throw new Error(
-      "تعداد درخواست کد تأیید از این IP بیش از حد مجاز است.",
-    );
+  if (ipCount > OTP_IP_LIMIT) {
+    throw new Error("تعداد درخواست کد تأیید از این IP بیش از حد مجاز است.");
   }
 }
 
@@ -453,12 +282,7 @@ async function checkOtpRateLimit(
 /* Request OTP                                                                */
 /* -------------------------------------------------------------------------- */
 
-
-export async function requestOtp(
-  kind: AuthKind,
-  phone: string,
-  ip: string,
-) {
+export async function requestOtp(kind: AuthKind, phone: string, ip: string) {
   // --------------------------------------------------
   // 1. Normalize phone
   // --------------------------------------------------
@@ -478,9 +302,7 @@ export async function requestOtp(
   const cooldownExists = await redis.exists(cooldownKey);
 
   if (cooldownExists) {
-    throw new Error(
-      "لطفاً قبل از درخواست کد جدید کمی صبر کنید.",
-    );
+    throw new Error("لطفاً قبل از درخواست کد جدید کمی صبر کنید.");
   }
 
   await checkOtpRateLimit(kind, normalizedPhone, ip);
@@ -495,7 +317,7 @@ export async function requestOtp(
       : await findAdmin(normalizedPhone);
 
   if (!user && kind === "customer") {
-    user = await prisma.person.findFirst({
+    const existingCustomer = await prisma.person.findFirst({
       where: {
         OR: [
           { MobileNumber: normalizedPhone },
@@ -504,7 +326,16 @@ export async function requestOtp(
       },
     });
 
-    if (!user) {
+    if (existingCustomer) {
+      if (!existingCustomer.IsActive) {
+        return {
+          success: true,
+          message: "اگر این شماره قابل استفاده باشد، کد تأیید ارسال خواهد شد.",
+        };
+      }
+
+      user = existingCustomer;
+    } else {
       user = await createPerson({
         MobileNumber: normalizedPhone,
       });
@@ -519,8 +350,7 @@ export async function requestOtp(
   if (!user) {
     return {
       success: true,
-      message:
-        "اگر این شماره قابل استفاده باشد، کد تأیید ارسال خواهد شد.",
+      message: "اگر این شماره قابل استفاده باشد، کد تأیید ارسال خواهد شد.",
     };
   }
 
@@ -530,16 +360,9 @@ export async function requestOtp(
 
   const otp = generateOtp();
 
-  const otpHash = hashOtp(
-    kind,
-    normalizedPhone,
-    otp,
-  );
+  const otpHash = hashOtp(kind, normalizedPhone, otp);
 
-  const key = otpKey(
-    kind,
-    normalizedPhone,
-  );
+  const key = otpKey(kind, normalizedPhone);
 
   const payload = JSON.stringify({
     hash: otpHash,
@@ -551,30 +374,20 @@ export async function requestOtp(
   // 7. Save OTP in Redis
   // --------------------------------------------------
 
-  await redis.set(
-    key,
-    payload,
-    {
-      EX: OTP_TTL_SECONDS,
-    },
-  );
+  await redis.set(key, payload, {
+    EX: OTP_TTL_SECONDS,
+  });
 
-  await redis.set(
-    cooldownKey,
-    "1",
-    {
-      EX: OTP_COOLDOWN_SECONDS,
-    },
-  );
+  await redis.set(cooldownKey, "1", {
+    EX: OTP_COOLDOWN_SECONDS,
+  });
 
   // --------------------------------------------------
   // 8. Development mode
   // --------------------------------------------------
 
   if (process.env.NODE_ENV !== "production") {
-    console.log(
-      `[OTP] Development code generated for ${kind}`,
-    );
+    console.log(`[OTP] Development code generated for ${kind}`);
 
     return {
       success: true,
@@ -590,18 +403,11 @@ export async function requestOtp(
   const apiKey = process.env.KAVENEGAR_API_KEY;
 
   if (!apiKey) {
-    await Promise.all([
-      redis.del(key),
-      redis.del(cooldownKey),
-    ]);
+    await Promise.all([redis.del(key), redis.del(cooldownKey)]);
 
-    console.error(
-      "[OTP] KAVENEGAR_API_KEY is missing.",
-    );
+    console.error("[OTP] KAVENEGAR_API_KEY is missing.");
 
-    throw new Error(
-      "تنظیمات سرویس پیامک کامل نیست.",
-    );
+    throw new Error("تنظیمات سرویس پیامک کامل نیست.");
   }
 
   // --------------------------------------------------
@@ -612,47 +418,37 @@ export async function requestOtp(
     `https://api.kavenegar.com/v1/${encodeURIComponent(apiKey)}/verify/lookup.json`,
   );
 
-  smsUrl.searchParams.set(
-    "receptor",
-    normalizedPhone,
-  );
+  smsUrl.searchParams.set("receptor", normalizedPhone);
 
-  smsUrl.searchParams.set(
-    "token",
-    otp,
-  );
+  smsUrl.searchParams.set("token", otp);
 
-  smsUrl.searchParams.set(
-    "template",
-    "login",
-  );
+  smsUrl.searchParams.set("template", "login");
 
   // --------------------------------------------------
   // 11. Send SMS
   // --------------------------------------------------
 
   try {
-    const response = await fetch(
-      smsUrl,
-      {
-        method: "GET",
-        signal: AbortSignal.timeout(15000),
-      },
-    );
+    const response = await fetch(smsUrl, {
+      method: "GET",
+      signal: AbortSignal.timeout(15000),
+    });
 
-    const result = await response.json() as {
+    const result = (await response.json()) as {
       return?: {
         status?: number;
         message?: string;
       };
 
-      entries?: {
-        status?: number;
-        statustext?: string;
-      } | {
-        status?: number;
-        statustext?: string;
-      }[];
+      entries?:
+        | {
+            status?: number;
+            statustext?: string;
+          }
+        | {
+            status?: number;
+            statustext?: string;
+          }[];
     };
 
     const smsEntry = Array.isArray(result.entries)
@@ -663,37 +459,25 @@ export async function requestOtp(
     // 12. Validate API response
     // ------------------------------------------------
 
-    if (
-      !response.ok ||
-      result.return?.status !== 200
-    ) {
-      console.error(
-        "[OTP] Kavenegar API rejected request:",
-        {
-          httpStatus: response.status,
-          apiStatus: result.return?.status,
-          apiMessage: result.return?.message,
-        },
-      );
+    if (!response.ok || result.return?.status !== 200) {
+      console.error("[OTP] Kavenegar API rejected request:", {
+        httpStatus: response.status,
+        apiStatus: result.return?.status,
+        apiMessage: result.return?.message,
+      });
 
-      throw new Error(
-        "Kavenegar API rejected request.",
-      );
+      throw new Error("Kavenegar API rejected request.");
     }
 
     // ------------------------------------------------
     // 13. Log SMS status
     // ------------------------------------------------
 
-    console.log(
-      "[OTP] Kavenegar accepted request:",
-      {
-        apiStatus: result.return?.status,
-        smsStatus: smsEntry?.status,
-        smsStatusText: smsEntry?.statustext,
-      },
-    );
-
+    console.log("[OTP] Kavenegar accepted request:", {
+      apiStatus: result.return?.status,
+      smsStatus: smsEntry?.status,
+      smsStatusText: smsEntry?.statustext,
+    });
   } catch (error) {
     // ------------------------------------------------
     // 14. Cleanup after failure
@@ -701,19 +485,12 @@ export async function requestOtp(
 
     console.error(
       "[OTP] SMS sending failed:",
-      error instanceof Error
-        ? error.message
-        : error,
+      error instanceof Error ? error.message : error,
     );
 
-    await Promise.all([
-      redis.del(key),
-      redis.del(cooldownKey),
-    ]);
+    await Promise.all([redis.del(key), redis.del(cooldownKey)]);
 
-    throw new Error(
-      "ارسال کد تأیید با خطا مواجه شد. لطفاً دوباره تلاش کنید.",
-    );
+    throw new Error("ارسال کد تأیید با خطا مواجه شد. لطفاً دوباره تلاش کنید.");
   }
 
   // --------------------------------------------------
@@ -725,7 +502,6 @@ export async function requestOtp(
     message: "کد تأیید ارسال شد.",
   };
 }
-
 
 async function createAuthSession<T extends { RowID: number }>(
   kind: AuthKind,
@@ -757,16 +533,11 @@ async function createAuthSession<T extends { RowID: number }>(
     userAgent: normalizeUserAgent(userAgent),
   };
 
-  const ttlSeconds = Math.max(
-    1,
-    Math.ceil((idleExpiresAt - now) / 1000),
-  );
+  const ttlSeconds = Math.max(1, Math.ceil((idleExpiresAt - now) / 1000));
 
-  await redis.set(
-    sessionKey(tokenHash),
-    JSON.stringify(session),
-    { EX: ttlSeconds },
-  );
+  await redis.set(sessionKey(tokenHash), JSON.stringify(session), {
+    EX: ttlSeconds,
+  });
 
   const ownerKey = sessionOwnerKey(kind, user.RowID);
 
@@ -838,26 +609,27 @@ export async function loginAdminWithPassword(
     throw new Error(INVALID_ADMIN_CREDENTIALS);
   }
 
+  const storedPassword = admin.UserLoginPassword;
   let passwordValid = false;
 
   // UserLoginPassword is the single authoritative credential for web admin
   // login. Plaintext values are upgraded to scrypt after a successful login.
-  if (isAdminPasswordHash(admin.UserLoginPassword)) {
-    passwordValid = verifyAdminPasswordHash(password, admin.UserLoginPassword);
-  } else {
-    passwordValid = safeEqual(admin.UserLoginPassword, password);
+  if (isAdminPasswordHash(storedPassword)) {
+    passwordValid = verifyAdminPasswordHash(password, storedPassword);
+  } else if (storedPassword) {
+    passwordValid = safeEqual(storedPassword, password);
   }
 
   if (!passwordValid) {
     // Keep the failure timing comparable to a real hash verification.
-    if (!isAdminPasswordHash(admin.UserLoginPassword)) {
+    if (!isAdminPasswordHash(storedPassword)) {
       spendPasswordHashWork(password);
     }
     throw new Error(INVALID_ADMIN_CREDENTIALS);
   }
 
   // Upgrade legacy plaintext credentials in the same database column.
-  if (!isAdminPasswordHash(admin.UserLoginPassword)) {
+  if (!isAdminPasswordHash(storedPassword)) {
     const passwordHash = hashAdminPassword(password);
     await prisma.userInfo.update({
       where: { RowID: admin.RowID },
@@ -884,34 +656,22 @@ export async function verifyOtp(
   ip?: string,
   userAgent?: string,
 ) {
-  const normalizedPhone =
-    normalizePhone(phone);
+  const normalizedPhone = normalizePhone(phone);
 
   if (!normalizedPhone) {
-    throw new Error(
-      "شماره موبایل الزامی است.",
-    );
+    throw new Error("شماره موبایل الزامی است.");
   }
 
   if (!/^\d{6}$/.test(otp)) {
-    throw new Error(
-      "کد تأیید نامعتبر است.",
-    );
+    throw new Error("کد تأیید نامعتبر است.");
   }
 
-  const key =
-    otpKey(
-      kind,
-      normalizedPhone,
-    );
+  const key = otpKey(kind, normalizedPhone);
 
-  const raw =
-    await redis.get(key);
+  const raw = await redis.get(key);
 
   if (!raw) {
-    throw new Error(
-      "کد تأیید منقضی شده یا وجود ندارد.",
-    );
+    throw new Error("کد تأیید منقضی شده یا وجود ندارد.");
   }
 
   let data: {
@@ -921,70 +681,41 @@ export async function verifyOtp(
   };
 
   try {
-    data =
-      JSON.parse(raw);
+    data = JSON.parse(raw);
   } catch {
     await redis.del(key);
 
-    throw new Error(
-      "اطلاعات کد تأیید نامعتبر است.",
-    );
+    throw new Error("اطلاعات کد تأیید نامعتبر است.");
   }
 
-  if (
-    data.attempts >=
-    OTP_MAX_ATTEMPTS
-  ) {
+  if (data.attempts >= OTP_MAX_ATTEMPTS) {
     await redis.del(key);
 
-    throw new Error(
-      "تعداد تلاش‌های مجاز برای این کد به پایان رسیده است.",
-    );
+    throw new Error("تعداد تلاش‌های مجاز برای این کد به پایان رسیده است.");
   }
 
-  const incomingHash =
-    hashOtp(
-      kind,
-      normalizedPhone,
-      otp,
-    );
+  const incomingHash = hashOtp(kind, normalizedPhone, otp);
 
-  const valid =
-    safeEqual(
-      data.hash,
-      incomingHash,
-    );
+  const valid = safeEqual(data.hash, incomingHash);
 
   if (!valid) {
     data.attempts += 1;
 
-    const ttl =
-      await redis.ttl(key);
+    const ttl = await redis.ttl(key);
 
     if (ttl > 0) {
-      await redis.set(
-        key,
-        JSON.stringify(data),
-        {
-          EX: ttl,
-        },
-      );
+      await redis.set(key, JSON.stringify(data), {
+        EX: ttl,
+      });
     }
 
-    if (
-      data.attempts >=
-      OTP_MAX_ATTEMPTS
-    ) {
+    if (data.attempts >= OTP_MAX_ATTEMPTS) {
       await redis.del(key);
 
-      throw new Error(
-        "تعداد تلاش‌های مجاز برای این کد به پایان رسیده است.",
-      );
+      throw new Error("تعداد تلاش‌های مجاز برای این کد به پایان رسیده است.");
     }
 
-    throw new Error(
-      "کد تأیید اشتباه است.",
-    );
+    throw new Error("کد تأیید اشتباه است.");
   }
 
   /**
@@ -994,17 +725,11 @@ export async function verifyOtp(
 
   const user =
     kind === "customer"
-      ? await findCustomer(
-          normalizedPhone,
-        )
-      : await findAdmin(
-          normalizedPhone,
-        );
+      ? await findCustomer(normalizedPhone)
+      : await findAdmin(normalizedPhone);
 
   if (!user) {
-    throw new Error(
-      "کاربر فعال پیدا نشد.",
-    );
+    throw new Error("کاربر فعال پیدا نشد.");
   }
 
   return createAuthSession(kind, user, ip, userAgent);
@@ -1014,20 +739,14 @@ export async function verifyOtp(
 /* Get Session                                                                */
 /* -------------------------------------------------------------------------- */
 
-export async function getSession(
-  token: string,
-): Promise<SessionRecord | null> {
+export async function getSession(token: string): Promise<SessionRecord | null> {
   if (!token) {
     return null;
   }
 
-  const tokenHash =
-    hashToken(token);
+  const tokenHash = hashToken(token);
 
-  const raw =
-    await redis.get(
-      sessionKey(tokenHash),
-    );
+  const raw = await redis.get(sessionKey(tokenHash));
 
   if (!raw) {
     return null;
@@ -1036,37 +755,23 @@ export async function getSession(
   let session: SessionRecord;
 
   try {
-    session =
-      JSON.parse(raw);
+    session = JSON.parse(raw);
   } catch {
-    await redis.del(
-      sessionKey(tokenHash),
-    );
+    await redis.del(sessionKey(tokenHash));
 
     return null;
   }
 
-  const now =
-    Date.now();
+  const now = Date.now();
 
-  if (
-    now >=
-    session.absoluteExpiresAt
-  ) {
-    await revokeSession(
-      token,
-    );
+  if (now >= session.absoluteExpiresAt) {
+    await revokeSession(token);
 
     return null;
   }
 
-  if (
-    now >=
-    session.idleExpiresAt
-  ) {
-    await revokeSession(
-      token,
-    );
+  if (now >= session.idleExpiresAt) {
+    await revokeSession(token);
 
     return null;
   }
@@ -1075,8 +780,7 @@ export async function getSession(
    * Compatibility:
    * old controller expects expiresAt.
    */
-  session.expiresAt =
-    session.absoluteExpiresAt;
+  session.expiresAt = session.absoluteExpiresAt;
 
   return session;
 }
@@ -1088,74 +792,44 @@ export async function getSession(
 export async function refreshSession(
   token: string,
 ): Promise<SessionRecord | null> {
-  const session =
-    await getSession(token);
+  const session = await getSession(token);
 
   if (!session) {
     return null;
   }
 
-  const now =
-    Date.now();
+  const now = Date.now();
 
-  const config =
-    getSessionConfig(
-      session.kind,
-    );
+  const config = getSessionConfig(session.kind);
 
-  const newIdleExpiresAt =
-    Math.min(
-      now +
-        config.idleSeconds *
-          1000,
-      session.absoluteExpiresAt,
-    );
-
-  session.lastActivityAt =
-    now;
-
-  session.idleExpiresAt =
-    newIdleExpiresAt;
-
-  session.expiresAt =
-    session.absoluteExpiresAt;
-
-  const remainingAbsolute =
-    Math.max(
-      1,
-      Math.ceil(
-        (session.absoluteExpiresAt -
-          now) /
-          1000,
-      ),
-    );
-
-  const remainingIdle =
-    Math.max(
-      1,
-      Math.ceil(
-        (session.idleExpiresAt -
-          now) /
-          1000,
-      ),
-    );
-
-  const ttlSeconds =
-    Math.min(
-      remainingAbsolute,
-      remainingIdle,
-    );
-
-  const tokenHash =
-    hashToken(token);
-
-  await redis.set(
-    sessionKey(tokenHash),
-    JSON.stringify(session),
-    {
-      EX: ttlSeconds,
-    },
+  const newIdleExpiresAt = Math.min(
+    now + config.idleSeconds * 1000,
+    session.absoluteExpiresAt,
   );
+
+  session.lastActivityAt = now;
+
+  session.idleExpiresAt = newIdleExpiresAt;
+
+  session.expiresAt = session.absoluteExpiresAt;
+
+  const remainingAbsolute = Math.max(
+    1,
+    Math.ceil((session.absoluteExpiresAt - now) / 1000),
+  );
+
+  const remainingIdle = Math.max(
+    1,
+    Math.ceil((session.idleExpiresAt - now) / 1000),
+  );
+
+  const ttlSeconds = Math.min(remainingAbsolute, remainingIdle);
+
+  const tokenHash = hashToken(token);
+
+  await redis.set(sessionKey(tokenHash), JSON.stringify(session), {
+    EX: ttlSeconds,
+  });
 
   return session;
 }
@@ -1164,12 +838,8 @@ export async function refreshSession(
 /* Logout                                                                     */
 /* -------------------------------------------------------------------------- */
 
-export async function logout(
-  token: string,
-): Promise<void> {
-  await revokeSession(
-    token,
-  );
+export async function logout(token: string): Promise<void> {
+  await revokeSession(token);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1177,42 +847,25 @@ export async function logout(
 /* -------------------------------------------------------------------------- */
 
 export async function revokeSession(
-  tokenOrSession:
-    | string
-    | SessionRecord,
+  tokenOrSession: string | SessionRecord,
 ): Promise<void> {
   let tokenHash: string;
-  let session:
-    | SessionRecord
-    | null = null;
+  let session: SessionRecord | null = null;
 
-  if (
-    typeof tokenOrSession ===
-    "string"
-  ) {
-    tokenHash =
-      hashToken(
-        tokenOrSession,
-      );
+  if (typeof tokenOrSession === "string") {
+    tokenHash = hashToken(tokenOrSession);
 
-    const raw =
-      await redis.get(
-        sessionKey(
-          tokenHash,
-        ),
-      );
+    const raw = await redis.get(sessionKey(tokenHash));
 
     if (raw) {
       try {
-        session =
-          JSON.parse(raw);
+        session = JSON.parse(raw);
       } catch {
         session = null;
       }
     }
   } else {
-    session =
-      tokenOrSession;
+    session = tokenOrSession;
 
     /**
      * revokeSession normally receives
@@ -1228,18 +881,10 @@ export async function revokeSession(
   }
 
   if (session) {
-    await redis.zRem(
-      sessionOwnerKey(
-        session.kind,
-        session.userId,
-      ),
-      tokenHash,
-    );
+    await redis.zRem(sessionOwnerKey(session.kind, session.userId), tokenHash);
   }
 
-  await redis.del(
-    sessionKey(tokenHash),
-  );
+  await redis.del(sessionKey(tokenHash));
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1250,41 +895,20 @@ export async function revokeAllSessions(
   kind: AuthKind,
   userId: number,
 ): Promise<void> {
-  const ownerKey =
-    sessionOwnerKey(
-      kind,
-      userId,
-    );
+  const ownerKey = sessionOwnerKey(kind, userId);
 
-  const tokenHashes =
-    await redis.zRange(
-      ownerKey,
-      0,
-      -1,
-    );
+  const tokenHashes = await redis.zRange(ownerKey, 0, -1);
 
-  if (
-    tokenHashes.length === 0
-  ) {
-    await redis.del(
-      ownerKey,
-    );
+  if (tokenHashes.length === 0) {
+    await redis.del(ownerKey);
 
     return;
   }
 
-  const multi =
-    redis.multi();
+  const multi = redis.multi();
 
-  for (
-    const tokenHash of
-      tokenHashes
-  ) {
-    multi.del(
-      sessionKey(
-        tokenHash,
-      ),
-    );
+  for (const tokenHash of tokenHashes) {
+    multi.del(sessionKey(tokenHash));
   }
 
   multi.del(ownerKey);
@@ -1300,123 +924,63 @@ export async function listSessions(
   kind: AuthKind,
   userId: number,
 ): Promise<SessionRecord[]> {
-  const ownerKey =
-    sessionOwnerKey(
-      kind,
-      userId,
-    );
+  const ownerKey = sessionOwnerKey(kind, userId);
 
-  const tokenHashes =
-    await redis.zRange(
-      ownerKey,
-      0,
-      -1,
-    );
+  const tokenHashes = await redis.zRange(ownerKey, 0, -1);
 
-  if (
-    tokenHashes.length === 0
-  ) {
+  if (tokenHashes.length === 0) {
     return [];
   }
 
-  const multi =
-    redis.multi();
+  const multi = redis.multi();
 
-  for (
-    const tokenHash of
-      tokenHashes
-  ) {
-    multi.get(
-      sessionKey(
-        tokenHash,
-      ),
-    );
+  for (const tokenHash of tokenHashes) {
+    multi.get(sessionKey(tokenHash));
   }
 
-  const results =
-    await multi.exec();
+  const results = await multi.exec();
 
-  const sessions:
-    SessionRecord[] = [];
+  const sessions: SessionRecord[] = [];
 
-  const expiredHashes:
-    string[] = [];
+  const expiredHashes: string[] = [];
 
-  const now =
-    Date.now();
+  const now = Date.now();
 
-  for (
-    let i = 0;
-    i < results.length;
-    i++
-  ) {
-    const raw =
-      results[i];
+  for (let i = 0; i < results.length; i++) {
+    const raw = results[i];
 
-    const tokenHash =
-      tokenHashes[i];
+    const tokenHash = tokenHashes[i];
 
-    if (
-      typeof raw !==
-        "string" ||
-      !raw
-    ) {
-      expiredHashes.push(
-        tokenHash,
-      );
+    if (typeof raw !== "string" || !raw) {
+      expiredHashes.push(tokenHash);
 
       continue;
     }
 
     try {
-      const session:
-        SessionRecord =
-        JSON.parse(raw);
+      const session: SessionRecord = JSON.parse(raw);
 
-      if (
-        now >=
-          session.absoluteExpiresAt ||
-        now >=
-          session.idleExpiresAt
-      ) {
-        expiredHashes.push(
-          tokenHash,
-        );
+      if (now >= session.absoluteExpiresAt || now >= session.idleExpiresAt) {
+        expiredHashes.push(tokenHash);
 
         continue;
       }
 
-      session.expiresAt =
-        session.absoluteExpiresAt;
+      session.expiresAt = session.absoluteExpiresAt;
 
-      sessions.push(
-        session,
-      );
+      sessions.push(session);
     } catch {
-      expiredHashes.push(
-        tokenHash,
-      );
+      expiredHashes.push(tokenHash);
     }
   }
 
-  if (
-    expiredHashes.length > 0
-  ) {
-    const cleanup =
-      redis.multi();
+  if (expiredHashes.length > 0) {
+    const cleanup = redis.multi();
 
-    for (
-      const hash of
-        expiredHashes
-    ) {
-      cleanup.del(
-        sessionKey(hash),
-      );
+    for (const hash of expiredHashes) {
+      cleanup.del(sessionKey(hash));
 
-      cleanup.zRem(
-        ownerKey,
-        hash,
-      );
+      cleanup.zRem(ownerKey, hash);
     }
 
     await cleanup.exec();
@@ -1429,67 +993,40 @@ export async function listSessions(
 /* Current User                                                               */
 /* -------------------------------------------------------------------------- */
 
-export async function getCurrentUser(
-  session: SessionRecord,
-) {
-  if (
-    session.kind ===
-    "customer"
-  ) {
-    const customer =
-      await prisma.person.findUnique(
-        {
-          where: {
-            RowID:
-              session.userId,
-          },
-        },
-      );
+export async function getCurrentUser(session: SessionRecord) {
+  if (session.kind === "customer") {
+    const customer = await prisma.person.findUnique({
+      where: {
+        RowID: session.userId,
+      },
+    });
 
-    if (
-      !customer ||
-      !customer.IsActive
-    ) {
+    if (!customer || !customer.IsActive) {
       return null;
     }
 
     return {
-      kind:
-        "customer" as const,
+      kind: "customer" as const,
 
-      user:
-        customer,
+      user: customer,
     };
   }
 
-  const admin =
-    await prisma.userInfo.findUnique(
-      {
-        where: {
-          RowID:
-            session.userId,
-        },
-      },
-    );
+  const admin = await prisma.userInfo.findUnique({
+    where: {
+      RowID: session.userId,
+    },
+  });
 
-  if (
-    !admin ||
-    !admin.IsActive ||
-    !admin.IsAdmin
-  ) {
+  if (!admin || !admin.IsActive || !admin.IsAdmin) {
     return null;
   }
 
   return {
-    kind:
-      "admin" as const,
+    kind: "admin" as const,
 
-    user:
-      admin,
+    user: admin,
   };
 }
 
-
-export {
-  hashToken,
-};
+export { hashToken };

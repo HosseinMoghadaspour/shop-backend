@@ -4,10 +4,13 @@ import { createAddressForPerson } from "./locations.service.js";
 export async function createMyDeliveryAddress(c: Context) {
   const customer = c.get("customer") as { RowID: number } | undefined;
   if (!customer?.RowID) {
-    return c.json({ success: false, message: "احراز هویت انجام نشده است." }, 401);
+    return c.json(
+      { success: false, message: "احراز هویت انجام نشده است." },
+      401,
+    );
   }
 
-  const body = await c.req.json().catch(() => null) as {
+  const body = (await c.req.json().catch(() => null)) as {
     cityId?: number;
     deliverToName?: string;
     deliverToMobileNumber?: string;
@@ -19,10 +22,18 @@ export async function createMyDeliveryAddress(c: Context) {
     longitude?: number | null;
   } | null;
 
-  if (!body || !Number.isSafeInteger(body.cityId) || !body.cityId ||
-      typeof body.deliverToName !== "string" ||
-      typeof body.deliverToMobileNumber !== "string" ||
-      typeof body.Adrs !== "string") {
+  if (
+    !body ||
+    !Number.isSafeInteger(body.cityId) ||
+    !body.cityId ||
+    typeof body.deliverToName !== "string" ||
+    typeof body.deliverToMobileNumber !== "string" ||
+    typeof body.Adrs !== "string" ||
+    (body.deliverToPhoneNumber !== undefined &&
+      typeof body.deliverToPhoneNumber !== "string") ||
+    (body.PostalCode !== undefined && typeof body.PostalCode !== "string") ||
+    (body.RowDesc !== undefined && typeof body.RowDesc !== "string")
+  ) {
     return c.json({ success: false, message: "اطلاعات آدرس کامل نیست." }, 400);
   }
 
@@ -40,9 +51,12 @@ export async function createMyDeliveryAddress(c: Context) {
     });
     return c.json({ success: true, data: { id: Number(saved.RowID) } }, 201);
   } catch (error) {
-    return c.json({
-      success: false,
-      message: error instanceof Error ? error.message : "ثبت آدرس انجام نشد.",
-    }, 400);
+    return c.json(
+      {
+        success: false,
+        message: error instanceof Error ? error.message : "ثبت آدرس انجام نشد.",
+      },
+      400,
+    );
   }
 }

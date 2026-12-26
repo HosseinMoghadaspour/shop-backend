@@ -71,31 +71,31 @@ export async function findMostSaleProducts(limit = 12) {
    */
 
   const sales = await prisma.orderD.groupBy({
-  by: ["Good_ID"],
+    by: ["Good_ID"],
 
-  where: {
-    order: {
-      IsOnlineOrder: true,
+    where: {
+      order: {
+        IsOnlineOrder: true,
+      },
+
+      good: {
+        IsActive: true,
+        IsShowInOnlineShop: true,
+      },
     },
 
-    good: {
-      IsActive: true,
-      IsShowInOnlineShop: true,
-    },
-  },
-
-  _sum: {
-    OutputValue: true,
-  },
-
-  orderBy: {
     _sum: {
-      OutputValue: "desc",
+      OutputValue: true,
     },
-  },
 
-  take: limit,
-});
+    orderBy: {
+      _sum: {
+        OutputValue: "desc",
+      },
+    },
+
+    take: limit,
+  });
 
   if (sales.length === 0) {
     return [];
@@ -124,10 +124,7 @@ export async function findMostSaleProducts(limit = 12) {
   });
 
   const productMap = new Map(
-    products.map((product) => [
-      product.RowID,
-      product,
-    ])
+    products.map((product) => [product.RowID, product]),
   );
 
   return sales
@@ -144,8 +141,6 @@ export async function findMostSaleProducts(limit = 12) {
       };
     })
     .filter(
-      (
-        product
-      ): product is NonNullable<typeof product> => product !== null
+      (product): product is NonNullable<typeof product> => product !== null,
     );
 }

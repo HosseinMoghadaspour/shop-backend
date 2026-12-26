@@ -52,11 +52,7 @@ export async function getPersonById(c: Context) {
   const person = await getPersonByIdService(id);
 
   if (!person) {
-    throw new AppError(
-      "PERSON_NOT_FOUND",
-      "شخص مورد نظر پیدا نشد",
-      404,
-    );
+    throw new AppError("PERSON_NOT_FOUND", "شخص مورد نظر پیدا نشد", 404);
   }
 
   return c.json({
@@ -85,11 +81,7 @@ export async function updatePersonController(c: Context) {
   const existingPerson = await getPersonByIdService(id);
 
   if (!existingPerson) {
-    throw new AppError(
-      "PERSON_NOT_FOUND",
-      "شخص مورد نظر پیدا نشد",
-      404,
-    );
+    throw new AppError("PERSON_NOT_FOUND", "شخص مورد نظر پیدا نشد", 404);
   }
 
   const body = await c.req.json();
@@ -108,11 +100,7 @@ export async function deletePersonController(c: Context) {
   const existingPerson = await getPersonByIdService(id);
 
   if (!existingPerson) {
-    throw new AppError(
-      "PERSON_NOT_FOUND",
-      "شخص مورد نظر پیدا نشد",
-      404,
-    );
+    throw new AppError("PERSON_NOT_FOUND", "شخص مورد نظر پیدا نشد", 404);
   }
 
   await deletePerson(id);
@@ -128,11 +116,7 @@ export async function activatePersonController(c: Context) {
   const existingPerson = await getPersonByIdService(id);
 
   if (!existingPerson) {
-    throw new AppError(
-      "PERSON_NOT_FOUND",
-      "شخص مورد نظر پیدا نشد",
-      404,
-    );
+    throw new AppError("PERSON_NOT_FOUND", "شخص مورد نظر پیدا نشد", 404);
   }
 
   const person = await setPersonActive(id, true);
@@ -149,11 +133,7 @@ export async function deactivatePersonController(c: Context) {
   const existingPerson = await getPersonByIdService(id);
 
   if (!existingPerson) {
-    throw new AppError(
-      "PERSON_NOT_FOUND",
-      "شخص مورد نظر پیدا نشد",
-      404,
-    );
+    throw new AppError("PERSON_NOT_FOUND", "شخص مورد نظر پیدا نشد", 404);
   }
 
   const person = await setPersonActive(id, false);

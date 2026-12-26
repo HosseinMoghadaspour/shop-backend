@@ -1,6 +1,9 @@
 import { prisma } from "../../lib/prisma.js";
 import { redis } from "../../lib/redis.js";
-import { resolveProductsPricing } from "../pricing/price.service.js";
+import {
+  resolveProductsPricing,
+  resolveStorefrontBranchId,
+} from "../pricing/price.service.js";
 import { getProductStockQuantityForBranch } from "../products/product.repository.js";
 import type {
   CartItem,
@@ -29,11 +32,7 @@ async function getRawCart(personId: number): Promise<RedisCart> {
   try {
     const cart = JSON.parse(raw) as RedisCart;
 
-    if (
-      !cart ||
-      cart.personId !== personId ||
-      !Array.isArray(cart.items)
-    ) {
+    if (!cart || cart.personId !== personId || !Array.isArray(cart.items)) {
       return {
         personId,
         items: [],
@@ -56,13 +55,9 @@ async function getRawCart(personId: number): Promise<RedisCart> {
 async function saveCart(cart: RedisCart) {
   cart.updatedAt = new Date().toISOString();
 
-  await redis.set(
-    cartKey(cart.personId),
-    JSON.stringify(cart),
-    {
-      EX: CART_TTL_SECONDS,
-    },
-  );
+  await redis.set(cartKey(cart.personId), JSON.stringify(cart), {
+    EX: CART_TTL_SECONDS,
+  });
 }
 
 async function getGood(goodId: number) {
@@ -118,29 +113,20 @@ function validateQuantity(
   },
 ) {
   if (!Number.isFinite(quantity)) {
-    throw new Error(
-      "تعداد محصول نامعتبر است.",
-    );
+    throw new Error("تعداد محصول نامعتبر است.");
   }
 
   // حداقل مقدار سفارش
   if (quantity < 0.5) {
-    throw new Error(
-      "حداقل مقدار سفارش 0.5 است.",
-    );
+    throw new Error("حداقل مقدار سفارش 0.5 است.");
   }
 
   // مقدار باید مضرب 0.5 باشد
   const isHalfStep =
-    Math.abs(
-      quantity * 2 -
-        Math.round(quantity * 2),
-    ) < 0.000001;
+    Math.abs(quantity * 2 - Math.round(quantity * 2)) < 0.000001;
 
   if (!isHalfStep) {
-    throw new Error(
-      "مقدار محصول باید با گام 0.5 وارد شود.",
-    );
+    throw new Error("مقدار محصول باید با گام 0.5 وارد شود.");
   }
 
   // حداقل مقدار تعریف‌شده برای محصول
@@ -150,9 +136,7 @@ function validateQuantity(
     quantity < Number(good.MinOrderSite)
   ) {
     throw new Error(
-      `حداقل تعداد سفارش این محصول ${Number(
-        good.MinOrderSite,
-      )} است.`,
+      `حداقل تعداد سفارش این محصول ${Number(good.MinOrderSite)} است.`,
     );
   }
 
@@ -163,9 +147,7 @@ function validateQuantity(
     quantity > Number(good.MaxOrderSite)
   ) {
     throw new Error(
-      `حداکثر تعداد سفارش این محصول ${Number(
-        good.MaxOrderSite,
-      )} است.`,
+      `حداکثر تعداد سفارش این محصول ${Number(good.MaxOrderSite)} است.`,
     );
   }
 }
@@ -227,13 +209,23 @@ async function buildCartResponse(
     },
   });
 
-  const goodsMap = new Map(
-    goods.map((good) => [good.RowID, good]),
-  );
-
+  const goodsMap = new Map(goods.map((good) => [good.RowID, good]));
 
   const pricingByGoodId = await resolveProductsPricing(goods, { branchId });
   const responseItems: CartItemResponse[] = [];
+  const stockByGoodId = new Map<number, number>();
+
+  if (branchId != null) {
+    await Promise.all(
+      goods.map(async (good) => {
+        const quantity = await getProductStockQuantityForBranch(
+          good.RowID,
+          branchId,
+        );
+        stockByGoodId.set(good.RowID, quantity);
+      }),
+    );
+  }
 
   for (const item of cart.items) {
     const good = goodsMap.get(item.goodId);
@@ -242,11 +234,7 @@ async function buildCartResponse(
      * Product may have been deleted/deactivated
      * after being added to cart.
      */
-    if (
-      !good ||
-      !good.IsActive ||
-      !good.IsShowInOnlineShop
-    ) {
+    if (!good || !good.IsActive || !good.IsShowInOnlineShop) {
       continue;
     }
 
@@ -258,49 +246,36 @@ async function buildCartResponse(
       rowCode: good.RowCode,
       rowName: good.RowName,
 
-      imageUrl:
-        good.GoodImagesWeb[0]?.ImageUrl ?? null,
+      imageUrl: good.GoodImagesWeb[0]?.ImageUrl ?? null,
 
-     unit: good
-  .MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit
-  ? {
-      id:
-        good
-          .MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit
-          .RowID,
+      unit: good.MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit
+        ? {
+            id: good.MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit.RowID,
 
-      name:
-        good
-          .MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit
-          .RowName,
+            name: good.MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit
+              .RowName,
 
-      weightOrAmount:
-        good
-          .MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit
-          .WeightOrAmount ?? null,
-    }
-  : null,
+            weightOrAmount:
+              good.MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit
+                .WeightOrAmount ?? null,
+          }
+        : null,
 
       quantity: item.quantity,
 
       unitPrice,
 
-      totalPrice:
-        unitPrice * item.quantity,
+      totalPrice: unitPrice * item.quantity,
 
-      minOrder:
-        good.MinOrderSite === null
-          ? null
-          : Number(good.MinOrderSite),
+      minOrder: good.MinOrderSite === null ? null : Number(good.MinOrderSite),
 
-      maxOrder:
-        good.MaxOrderSite === null
-          ? null
-          : Number(good.MaxOrderSite),
+      maxOrder: good.MaxOrderSite === null ? null : Number(good.MaxOrderSite),
+
+      availableStock:
+        branchId == null ? null : (stockByGoodId.get(good.RowID) ?? 0),
 
       isActive: good.IsActive,
-      isShowInOnlineShop:
-        good.IsShowInOnlineShop,
+      isShowInOnlineShop: good.IsShowInOnlineShop,
     });
   }
 
@@ -329,8 +304,9 @@ async function buildCartResponse(
 
 export async function getCart(personId: number, branchId?: number) {
   const cart = await getRawCart(personId);
+  const resolvedBranchId = await resolveStorefrontBranchId(branchId);
 
-  return buildCartResponse(cart, branchId);
+  return buildCartResponse(cart, resolvedBranchId);
 }
 
 export async function addToCart(
@@ -339,6 +315,8 @@ export async function addToCart(
   quantity: number,
   branchId?: number,
 ) {
+  branchId = await resolveStorefrontBranchId(branchId);
+
   if (!Number.isInteger(goodId) || goodId <= 0) {
     throw new Error("شناسه محصول نامعتبر است.");
   }
@@ -346,24 +324,22 @@ export async function addToCart(
   const good = await getGood(goodId);
 
   if (!good) {
-    throw new Error(
-      "محصول وجود ندارد یا در فروشگاه فعال نیست.",
-    );
+    throw new Error("محصول وجود ندارد یا در فروشگاه فعال نیست.");
   }
 
   const cart = await getRawCart(personId);
 
-  const existingItem = cart.items.find(
-    (item) => item.goodId === goodId,
-  );
+  const existingItem = cart.items.find((item) => item.goodId === goodId);
 
-  const newQuantity =
-    (existingItem?.quantity ?? 0) + quantity;
+  const newQuantity = (existingItem?.quantity ?? 0) + quantity;
 
   validateQuantity(newQuantity, good);
 
   if (branchId !== undefined) {
-    const availableQuantity = await getProductStockQuantityForBranch(goodId, branchId);
+    const availableQuantity = await getProductStockQuantityForBranch(
+      goodId,
+      branchId,
+    );
     if (newQuantity > availableQuantity) {
       throw new Error(
         availableQuantity > 0
@@ -394,18 +370,20 @@ export async function updateCartItem(
   quantity: number,
   branchId?: number,
 ) {
+  branchId = await resolveStorefrontBranchId(branchId);
   const good = await getGood(goodId);
 
   if (!good) {
-    throw new Error(
-      "محصول وجود ندارد یا در فروشگاه فعال نیست.",
-    );
+    throw new Error("محصول وجود ندارد یا در فروشگاه فعال نیست.");
   }
 
   validateQuantity(quantity, good);
 
   if (branchId !== undefined) {
-    const availableQuantity = await getProductStockQuantityForBranch(goodId, branchId);
+    const availableQuantity = await getProductStockQuantityForBranch(
+      goodId,
+      branchId,
+    );
     if (quantity > availableQuantity) {
       throw new Error(
         availableQuantity > 0
@@ -417,14 +395,10 @@ export async function updateCartItem(
 
   const cart = await getRawCart(personId);
 
-  const item = cart.items.find(
-    (item) => item.goodId === goodId,
-  );
+  const item = cart.items.find((item) => item.goodId === goodId);
 
   if (!item) {
-    throw new Error(
-      "این محصول در سبد خرید وجود ندارد.",
-    );
+    throw new Error("این محصول در سبد خرید وجود ندارد.");
   }
 
   item.quantity = quantity;
@@ -441,13 +415,12 @@ export async function removeFromCart(
 ) {
   const cart = await getRawCart(personId);
 
-  cart.items = cart.items.filter(
-    (item) => item.goodId !== goodId,
-  );
+  cart.items = cart.items.filter((item) => item.goodId !== goodId);
 
   await saveCart(cart);
 
-  return buildCartResponse(cart, branchId);
+  const resolvedBranchId = await resolveStorefrontBranchId(branchId);
+  return buildCartResponse(cart, resolvedBranchId);
 }
 
 export async function clearCart(personId: number) {

@@ -4,10 +4,7 @@ import { prisma } from "../../lib/prisma.js";
 import { redis } from "../../lib/redis.js";
 import { resolveProductsPricing } from "../pricing/price.service.js";
 
-import type {
-  CartItem,
-  RedisCart,
-} from "../cart/cart.types.js";
+import type { CartItem, RedisCart } from "../cart/cart.types.js";
 
 import type {
   OrderHRequest,
@@ -20,19 +17,21 @@ function cartKey(personId: number): string {
   return `cart:customer:${personId}`;
 }
 
-async function getCart(
-  personId: number,
-): Promise<RedisCart | null> {
-  const raw = await redis.get(
-    cartKey(personId),
-  );
+async function getCart(personId: number): Promise<RedisCart | null> {
+  const raw = await redis.get(cartKey(personId));
 
   if (!raw) {
     return null;
   }
 
   try {
-    return JSON.parse(raw) as RedisCart;
+    const cart = JSON.parse(raw) as RedisCart;
+
+    if (!cart || cart.personId !== personId || !Array.isArray(cart.items)) {
+      return null;
+    }
+
+    return cart;
   } catch {
     // اگر JSON خراب باشد
     await redis.del(cartKey(personId));
@@ -41,12 +40,9 @@ async function getCart(
   }
 }
 
-async function clearCart(
-  personId: number,
-): Promise<void> {
+async function clearCart(personId: number): Promise<void> {
   await redis.del(cartKey(personId));
 }
-
 
 export class OrderInProgressError extends Error {
   constructor() {
@@ -63,14 +59,10 @@ async function withCustomerOrderLock<T>(
   const lockToken = randomUUID();
 
   // فقط یک درخواست برای هر مشتری اجازه ورود دارد.
-  const acquired = await redis.set(
-    lockKey,
-    lockToken,
-    {
-      NX: true,
-      EX: 300,
-    },
-  );
+  const acquired = await redis.set(lockKey, lockToken, {
+    NX: true,
+    EX: 300,
+  });
 
   if (acquired !== "OK") {
     throw new OrderInProgressError();
@@ -101,24 +93,18 @@ async function withCustomerOrderLock<T>(
   }
 }
 
-
 function getJalaliDate(): string {
-  return new Intl.DateTimeFormat(
-    "fa-IR-u-nu-latn",
-    {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    },
-  )
+  return new Intl.DateTimeFormat("fa-IR-u-nu-latn", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  })
     .format(new Date())
     .replaceAll("-", "/");
 }
 
 function getCurrentTime(): string {
-  return new Date()
-    .toTimeString()
-    .slice(0, 5);
+  return new Date().toTimeString().slice(0, 5);
 }
 
 function validateQuantity(
@@ -127,61 +113,36 @@ function validateQuantity(
   maxOrder: number | null,
   goodId: number,
 ): void {
-  if (
-    !Number.isFinite(quantity)
-  ) {
-    throw new Error(
-      `مقدار کالای ${goodId} نامعتبر است.`,
-    );
+  if (!Number.isFinite(quantity)) {
+    throw new Error(`مقدار کالای ${goodId} نامعتبر است.`);
   }
 
   // حداقل مقدار سفارش فروشگاه
   if (quantity < 0.5) {
-    throw new Error(
-      `حداقل مقدار سفارش کالای ${goodId} برابر 0.5 است.`,
-    );
+    throw new Error(`حداقل مقدار سفارش کالای ${goodId} برابر 0.5 است.`);
   }
 
   // مقدار باید مضرب 0.5 باشد
   const isHalfStep =
-    Math.abs(
-      quantity * 2 -
-        Math.round(quantity * 2),
-    ) < 0.000001;
+    Math.abs(quantity * 2 - Math.round(quantity * 2)) < 0.000001;
 
   if (!isHalfStep) {
-    throw new Error(
-      `مقدار کالای ${goodId} باید با گام 0.5 باشد.`,
-    );
+    throw new Error(`مقدار کالای ${goodId} باید با گام 0.5 باشد.`);
   }
 
   // حداقل مقدار تعریف‌شده برای محصول
-  if (
-    minOrder !== null &&
-    quantity < minOrder
-  ) {
-    throw new Error(
-      `حداقل مقدار سفارش این کالا ${minOrder} است.`,
-    );
+  if (minOrder !== null && quantity < minOrder) {
+    throw new Error(`حداقل مقدار سفارش این کالا ${minOrder} است.`);
   }
 
   // حداکثر مقدار تعریف‌شده برای محصول
-  if (
-    maxOrder !== null &&
-    quantity > maxOrder
-  ) {
-    throw new Error(
-      `حداکثر مقدار سفارش این کالا ${maxOrder} است.`,
-    );
+  if (maxOrder !== null && quantity > maxOrder) {
+    throw new Error(`حداکثر مقدار سفارش این کالا ${maxOrder} است.`);
   }
 }
 
-async function getNextDocNo(
-  tx: Prisma.TransactionClient,
-): Promise<bigint> {
-  const result = await tx.$queryRaw<
-    { NextDocNo: bigint }[]
-  >`
+async function getNextDocNo(tx: Prisma.TransactionClient): Promise<bigint> {
+  const result = await tx.$queryRaw<{ NextDocNo: bigint }[]>`
     SELECT
       ISNULL(MAX(DocNo), 0) + 1 AS NextDocNo
     FROM dbo.OrderH WITH (UPDLOCK, HOLDLOCK)
@@ -193,9 +154,7 @@ async function getNextDocNo(
 async function getNextDocNoWhDocH(
   tx: Prisma.TransactionClient,
 ): Promise<bigint> {
-  const result = await tx.$queryRaw<
-    { NextDocNo: bigint }[]
-  >`
+  const result = await tx.$queryRaw<{ NextDocNo: bigint }[]>`
     SELECT ISNULL(MAX(DocNo), 0) + 1 AS NextDocNo
     FROM dbo.WhDocH WITH (UPDLOCK, HOLDLOCK)
   `;
@@ -228,34 +187,61 @@ export async function createWarehouseDocumentForPaidOrder(
   const order = await tx.orderH.findUnique({
     where: { RowID: orderId },
     select: {
-      RowID: true, Branch_ID: true, FinancialYear_ID: true,
-      Person_ID: true, TotalPrice: true, DiscountPrice: true,
-      TaxPrice: true, PayablePrice: true, ShippingCost: true,
-      RowDesc: true, Fix_OrderPaymentConfirmationStatus_ID: true,
+      RowID: true,
+      Branch_ID: true,
+      FinancialYear_ID: true,
+      Person_ID: true,
+      TotalPrice: true,
+      DiscountPrice: true,
+      TaxPrice: true,
+      PayablePrice: true,
+      ShippingCost: true,
+      RowDesc: true,
+      Fix_OrderPaymentConfirmationStatus_ID: true,
       orderDetails: {
         where: { InputValue: 0 },
         select: {
-          Branch_ID: true, FinancialYear_ID: true, Good_ID: true,
-          InputValue: true, CalculatedInputValue: true,
-          OutputValue: true, CalculatedOutputValue: true,
-          UnitPrice: true, TotalPrice: true, DiscountPrice: true,
-          DiscountPercent: true, PurchaseUnitPrice: true,
-          PurchaseTotalPrice: true, TaxPercent: true, TaxPrice: true,
-          SaleUnitPrice: true, MeasureUnit_ID: true,
-          Main_MeasureUnit_ID: true, Fix_DiscountType_ID: true,
+          Branch_ID: true,
+          FinancialYear_ID: true,
+          Good_ID: true,
+          InputValue: true,
+          CalculatedInputValue: true,
+          OutputValue: true,
+          CalculatedOutputValue: true,
+          UnitPrice: true,
+          TotalPrice: true,
+          DiscountPrice: true,
+          DiscountPercent: true,
+          PurchaseUnitPrice: true,
+          PurchaseTotalPrice: true,
+          TaxPercent: true,
+          TaxPrice: true,
+          SaleUnitPrice: true,
+          MeasureUnit_ID: true,
+          Main_MeasureUnit_ID: true,
+          Fix_DiscountType_ID: true,
         },
       },
     },
   });
   if (!order) throw new Error("سفارش برای صدور سند انبار پیدا نشد.");
-  if (order.Fix_OrderPaymentConfirmationStatus_ID !== 3) {
-    throw new Error("صدور سند انبار فقط پس از تأیید پرداخت امکان‌پذیر است.");
+  if (
+    order.Fix_OrderPaymentConfirmationStatus_ID !== 3 &&
+    order.Fix_OrderPaymentConfirmationStatus_ID !== 2
+  ) {
+    throw new Error(
+      "صدور سند انبار فقط پس از تأیید پرداخت یا ثبت پرداخت در محل امکان‌پذیر است.",
+    );
   }
   if (!order.Branch_ID || order.orderDetails.length === 0) {
-    throw new Error("اطلاعات شعبه یا اقلام سفارش برای صدور سند انبار ناقص است.");
+    throw new Error(
+      "اطلاعات شعبه یا اقلام سفارش برای صدور سند انبار ناقص است.",
+    );
   }
 
-  const configs = await tx.$queryRaw<Array<{ Warehouse_ID: number }>>(Prisma.sql`
+  const configs = await tx.$queryRaw<
+    Array<{ Warehouse_ID: number }>
+  >(Prisma.sql`
     SELECT Warehouse_ID
     FROM dbo.SiteBranchConfig
     WHERE Branch_ID = ${order.Branch_ID} AND IsActive = 1
@@ -352,46 +338,24 @@ export async function createOrderDelivery(
   // Validation
   // ---------------------------------------
 
-  if (
-    !Number.isInteger(customerId) ||
-    customerId <= 0
-  ) {
-    throw new Error(
-      "شناسه مشتری نامعتبر است.",
-    );
+  if (!Number.isInteger(customerId) || customerId <= 0) {
+    throw new Error("شناسه مشتری نامعتبر است.");
   }
 
-  if (
-    !Number.isInteger(data.cityId) ||
-    data.cityId <= 0
-  ) {
-    throw new Error(
-      "شهر الزامی است.",
-    );
+  if (!Number.isInteger(data.cityId) || data.cityId <= 0) {
+    throw new Error("شهر الزامی است.");
   }
 
-  if (
-    !data.deliverToName?.trim()
-  ) {
-    throw new Error(
-      "نام تحویل گیرنده الزامی است.",
-    );
+  if (!data.deliverToName?.trim()) {
+    throw new Error("نام تحویل گیرنده الزامی است.");
   }
 
-  if (
-    !data.deliverToMobileNumber?.trim()
-  ) {
-    throw new Error(
-      "شماره موبایل تحویل گیرنده الزامی است.",
-    );
+  if (!data.deliverToMobileNumber?.trim()) {
+    throw new Error("شماره موبایل تحویل گیرنده الزامی است.");
   }
 
-  if (
-    !data.Adrs?.trim()
-  ) {
-    throw new Error(
-      "آدرس الزامی است.",
-    );
+  if (!data.Adrs?.trim()) {
+    throw new Error("آدرس الزامی است.");
   }
 
   // ---------------------------------------
@@ -424,87 +388,68 @@ export async function createOrderDelivery(
   });
 
   if (!city) {
-    throw new Error(
-      "شهر انتخاب‌شده معتبر نیست.",
-    );
+    throw new Error("شهر انتخاب‌شده معتبر نیست.");
   }
 
   if (!city.County) {
-    throw new Error(
-      "شهر انتخاب‌شده شهرستان معتبری ندارد.",
-    );
+    throw new Error("شهر انتخاب‌شده شهرستان معتبری ندارد.");
   }
 
   if (!city.County.Province) {
-    throw new Error(
-      "شهر انتخاب‌شده استان معتبری ندارد.",
-    );
+    throw new Error("شهر انتخاب‌شده استان معتبری ندارد.");
   }
 
   // ---------------------------------------
   // Create Delivery Address
   // ---------------------------------------
 
-  const delivery =
-    await tx.orderDeliveryAddress.create({
-      data: {
-        // Customer
-        Person: {
-          connect: {
-            RowID: customerId,
-          },
+  const delivery = await tx.orderDeliveryAddress.create({
+    data: {
+      // Customer
+      Person: {
+        connect: {
+          RowID: customerId,
         },
-
-        // Province
-        Province: {
-          connect: {
-            RowID: city.County.Province.RowID,
-          },
-        },
-
-        // City
-        City: {
-          connect: {
-            RowID: city.RowID,
-          },
-        },
-
-        DeliverToName:
-          data.deliverToName.trim(),
-
-        DeliverToMobileNumber:
-          data.deliverToMobileNumber.trim(),
-
-        DeliverToPhoneNumber:
-          data.deliverToPhoneNumber?.trim() ||
-          null,
-
-        Adrs:
-          data.Adrs.trim(),
-
-        PostalCode:
-          data.PostalCode?.trim() ||
-          null,
-
-        RowDesc:
-          data.RowDesc?.trim() ||
-          null,
-
-        FDateInsert:
-          getJalaliDate(),
-
-        FTimeInsert:
-          getCurrentTime(),
       },
 
-      select: {
-        RowID: true,
+      // Province
+      Province: {
+        connect: {
+          RowID: city.County.Province.RowID,
+        },
       },
-    });
+
+      // City
+      City: {
+        connect: {
+          RowID: city.RowID,
+        },
+      },
+
+      DeliverToName: data.deliverToName.trim(),
+
+      DeliverToMobileNumber: data.deliverToMobileNumber.trim(),
+
+      DeliverToPhoneNumber: data.deliverToPhoneNumber?.trim() || null,
+
+      Adrs: data.Adrs.trim(),
+
+      PostalCode: data.PostalCode?.trim() || null,
+
+      RowDesc: data.RowDesc?.trim() || null,
+
+      FDateInsert: getJalaliDate(),
+
+      FTimeInsert: getCurrentTime(),
+    },
+
+    select: {
+      RowID: true,
+    },
+  });
 
   return delivery;
 }
-
 
 async function getOrCreateOrderDelivery(
   tx: Prisma.TransactionClient,
@@ -513,44 +458,31 @@ async function getOrCreateOrderDelivery(
 ) {
   // آدرس ذخیره‌شده
   if ("addressId" in data) {
-    if (
-      !Number.isInteger(data.addressId) ||
-      data.addressId <= 0
-    ) {
-      throw new Error(
-        "شناسه آدرس نامعتبر است.",
-      );
+    if (!Number.isInteger(data.addressId) || data.addressId <= 0) {
+      throw new Error("شناسه آدرس نامعتبر است.");
     }
 
-    const address =
-      await tx.orderDeliveryAddress.findFirst({
-        where: {
-          RowID: BigInt(data.addressId),
-          Person_ID: customerId,
-          IsActive: true,
-        },
-        select: {
-          RowID: true,
-        },
-      });
+    const address = await tx.orderDeliveryAddress.findFirst({
+      where: {
+        RowID: BigInt(data.addressId),
+        Person_ID: customerId,
+        IsActive: true,
+      },
+      select: {
+        RowID: true,
+      },
+    });
 
     if (!address) {
-      throw new Error(
-        "آدرس انتخاب‌شده پیدا نشد یا متعلق به شما نیست.",
-      );
+      throw new Error("آدرس انتخاب‌شده پیدا نشد یا متعلق به شما نیست.");
     }
 
     return address;
   }
 
   // آدرس جدید
-  return createOrderDelivery(
-    tx,
-    customerId,
-    data,
-  );
+  return createOrderDelivery(tx, customerId, data);
 }
-
 
 const orderHeaderSelect = {
   RowID: true,
@@ -563,7 +495,7 @@ const orderHeaderSelect = {
   PayablePrice: true,
   ShippingCost: true,
   TaxPercent: true,
-  TaxPrice:true,
+  TaxPrice: true,
   OrderStatus: true,
   SiteOrderWorkflow: {
     select: {
@@ -609,16 +541,55 @@ function serializeOrderHeader<T extends { RowID: bigint; DocNo: bigint }>(
     ...order,
     RowID: Number(order.RowID),
     DocNo: Number(order.DocNo),
-    DeliveryStatusName: (order as T & { Fix_OrderDeliveryStatus?: { RowName: string } | null }).Fix_OrderDeliveryStatus?.RowName ?? null,
-    SendStatusId: (order as T & { Fix_OrderSendMethod?: { RowID: number; RowName: string | null } | null }).Fix_OrderSendMethod?.RowID ?? null,
-    SendStatusName: (order as T & { Fix_OrderSendMethod?: { RowID: number; RowName: string | null } | null }).Fix_OrderSendMethod?.RowName ?? null,
-    PaymentStatusName: (order as T & { Fix_OrderPaymentConfirmationStatus?: { RowName: string } | null }).Fix_OrderPaymentConfirmationStatus?.RowName ?? null,
-    WorkflowStatusId: (order as T & { SiteOrderWorkflow?: { Status: number } | null }).SiteOrderWorkflow?.Status ?? null,
-    ShippingQuote: (order as T & { SiteOrderWorkflow?: { ShippingCost: number | null; AdminNote: string | null; QuoteExpiresAt: Date | null } | null }).SiteOrderWorkflow
+    DeliveryStatusName:
+      (order as T & { Fix_OrderDeliveryStatus?: { RowName: string } | null })
+        .Fix_OrderDeliveryStatus?.RowName ?? null,
+    SendStatusId:
+      (
+        order as T & {
+          Fix_OrderSendMethod?: {
+            RowID: number;
+            RowName: string | null;
+          } | null;
+        }
+      ).Fix_OrderSendMethod?.RowID ?? null,
+    SendStatusName:
+      (
+        order as T & {
+          Fix_OrderSendMethod?: {
+            RowID: number;
+            RowName: string | null;
+          } | null;
+        }
+      ).Fix_OrderSendMethod?.RowName ?? null,
+    PaymentStatusName:
+      (
+        order as T & {
+          Fix_OrderPaymentConfirmationStatus?: { RowName: string } | null;
+        }
+      ).Fix_OrderPaymentConfirmationStatus?.RowName ?? null,
+    WorkflowStatusId:
+      (order as T & { SiteOrderWorkflow?: { Status: number } | null })
+        .SiteOrderWorkflow?.Status ?? null,
+    ShippingQuote: (
+      order as T & {
+        SiteOrderWorkflow?: {
+          ShippingCost: number | null;
+          AdminNote: string | null;
+          QuoteExpiresAt: Date | null;
+        } | null;
+      }
+    ).SiteOrderWorkflow
       ? {
-          shippingCost: (order as T & { SiteOrderWorkflow: { ShippingCost: number | null } }).SiteOrderWorkflow.ShippingCost,
-          adminNote: (order as T & { SiteOrderWorkflow: { AdminNote: string | null } }).SiteOrderWorkflow.AdminNote,
-          expiresAt: (order as T & { SiteOrderWorkflow: { QuoteExpiresAt: Date | null } }).SiteOrderWorkflow.QuoteExpiresAt,
+          shippingCost: (
+            order as T & { SiteOrderWorkflow: { ShippingCost: number | null } }
+          ).SiteOrderWorkflow.ShippingCost,
+          adminNote: (
+            order as T & { SiteOrderWorkflow: { AdminNote: string | null } }
+          ).SiteOrderWorkflow.AdminNote,
+          expiresAt: (
+            order as T & { SiteOrderWorkflow: { QuoteExpiresAt: Date | null } }
+          ).SiteOrderWorkflow.QuoteExpiresAt,
         }
       : null,
   };
@@ -688,23 +659,22 @@ export async function getOrderIdPerson(personId: number) {
   });
 
   const orderIds = orders.map((order) => order.RowID);
-  const details = orderIds.length === 0
-    ? []
-    : await prisma.orderD.findMany({
-        where: {
-          OrderH_ID: { in: orderIds },
-          InputValue: 0,
-        },
-        select: orderDetailSelect,
-      });
+  const details =
+    orderIds.length === 0
+      ? []
+      : await prisma.orderD.findMany({
+          where: {
+            OrderH_ID: { in: orderIds },
+            InputValue: 0,
+          },
+          select: orderDetailSelect,
+        });
 
   return {
     orderH: orders.map(serializeOrderHeader),
     orderD: details.map(serializeOrderDetail),
   };
 }
-
-
 
 async function checkStockForOrder(
   tx: Prisma.TransactionClient,
@@ -715,14 +685,10 @@ async function checkStockForOrder(
     quantity: number;
   }>,
 ): Promise<void> {
-  const sortedItems = [...items].sort(
-    (a, b) => a.goodId - b.goodId,
-  );
+  const sortedItems = [...items].sort((a, b) => a.goodId - b.goodId);
 
   for (const item of sortedItems) {
-    const stock = await tx.$queryRaw<
-      { Qty: number }[]
-    >`
+    const stock = await tx.$queryRaw<{ Qty: number }[]>`
       SELECT
         Qty
       FROM dbo.Stock WITH (UPDLOCK, HOLDLOCK)
@@ -731,16 +697,13 @@ async function checkStockForOrder(
         AND FinancialYear_ID = ${financialYearId}
     `;
 
-    const availableStock = Number(
-      stock[0]?.Qty ?? 0,
-    );
+    const availableStock = Number(stock[0]?.Qty ?? 0);
 
     if (availableStock < item.quantity) {
       throw new Error(
         `موجودی کالای ${item.goodId} کافی نیست. موجودی فعلی: ${availableStock}`,
       );
     }
-
   }
 }
 
@@ -749,44 +712,36 @@ async function createOrderInternal(
   data: OrderHRequest,
   idempotencyKey: string,
 ): Promise<OrderResponse> {
-
-  if (
-    !Number.isInteger(personId) ||
-    personId <= 0
-  ) {
-    throw new Error(
-      "شناسه مشتری نامعتبر است",
-    );
+  if (!Number.isInteger(personId) || personId <= 0) {
+    throw new Error("شناسه مشتری نامعتبر است");
   }
 
-  const customer =
-    await prisma.person.findFirst({
-      where: {
-        RowID: personId,
-        IsActive: true,
-      },
+  const customer = await prisma.person.findFirst({
+    where: {
+      RowID: personId,
+      IsActive: true,
+    },
 
-      select: {
-        RowID: true,
-        MobileNumber: true,
-      },
-    });
+    select: {
+      RowID: true,
+      MobileNumber: true,
+    },
+  });
 
   if (!customer) {
-    throw new Error(
-      "مشتری پیدا نشد یا غیر فعال است",
-    );
+    throw new Error("مشتری پیدا نشد یا غیر فعال است");
   }
-
 
   if (!Number.isSafeInteger(data.branchId) || data.branchId <= 0) {
     throw new Error("لطفاً شعبه موردنظر را انتخاب کنید.");
   }
 
-  if (!data.deliveryAddress) {
-    throw new Error(
-      "اطلاعات آدرس تحویل وارد نشده است.",
-    );
+  if (
+    !data.deliveryAddress ||
+    typeof data.deliveryAddress !== "object" ||
+    Array.isArray(data.deliveryAddress)
+  ) {
+    throw new Error("اطلاعات آدرس تحویل وارد نشده است.");
   }
 
   if (!Number.isInteger(data.paymentMethodId) || data.paymentMethodId <= 0) {
@@ -802,26 +757,47 @@ async function createOrderInternal(
     throw new Error("روش پرداخت انتخاب‌شده معتبر یا فعال نیست.");
   }
 
-  const deliveryCityId = "addressId" in data.deliveryAddress
-    ? (await prisma.orderDeliveryAddress.findFirst({
-        where: {
-          RowID: BigInt(data.deliveryAddress.addressId),
-          Person_ID: customer.RowID,
-          IsActive: true,
-        },
-        select: { City_ID: true },
-      }))?.City_ID
-    : data.deliveryAddress.cityId;
+  if (
+    paymentMethod.EnName !== "CardToCard" &&
+    paymentMethod.EnName !== "payInPlace"
+  ) {
+    throw new Error("روش پرداخت انتخاب‌شده در حال حاضر پشتیبانی نمی‌شود.");
+  }
+
+  let deliveryCityId: number | bigint | null | undefined;
+
+  if ("addressId" in data.deliveryAddress) {
+    const addressId = data.deliveryAddress.addressId;
+
+    if (!Number.isSafeInteger(addressId) || addressId <= 0) {
+      throw new Error("شناسه آدرس نامعتبر است.");
+    }
+
+    const address = await prisma.orderDeliveryAddress.findFirst({
+      where: {
+        RowID: BigInt(addressId),
+        Person_ID: customer.RowID,
+        IsActive: true,
+      },
+      select: { City_ID: true },
+    });
+
+    deliveryCityId = address?.City_ID;
+  } else {
+    deliveryCityId = data.deliveryAddress.cityId;
+  }
 
   if (deliveryCityId == null) {
     throw new Error("آدرس انتخاب‌شده معتبر نیست یا شهر آن مشخص نشده است.");
   }
 
-  const branchConfigs = await prisma.$queryRaw<Array<{
-    Branch_ID: number;
-    City_ID: number;
-    Warehouse_ID: number;
-  }>>(Prisma.sql`
+  const branchConfigs = await prisma.$queryRaw<
+    Array<{
+      Branch_ID: number;
+      City_ID: number;
+      Warehouse_ID: number;
+    }>
+  >(Prisma.sql`
     SELECT config.Branch_ID, config.City_ID, config.Warehouse_ID
     FROM dbo.SiteBranchConfig config
     INNER JOIN dbo.Branch branch
@@ -836,217 +812,142 @@ async function createOrderInternal(
   `);
 
   const branchConfig = branchConfigs[0];
-  if (!branchConfig || Number(branchConfig.City_ID) !== Number(deliveryCityId)) {
-    throw new Error("شعبه انتخاب‌شده برای شهر آدرس تحویل فعال نیست یا انبار فعالی ندارد.");
-  }
-
-  const cart =
-    await getCart(personId);
-
   if (
-    !cart ||
-    !Array.isArray(cart.items) ||
-    cart.items.length === 0
+    !branchConfig ||
+    Number(branchConfig.City_ID) !== Number(deliveryCityId)
   ) {
     throw new Error(
-      "سبد خرید خالی است",
+      "شعبه انتخاب‌شده برای شهر آدرس تحویل فعال نیست یا انبار فعالی ندارد.",
     );
   }
 
-  const uniqueItems =
-    new Map<number, CartItem>();
+  const cart = await getCart(personId);
+
+  if (!cart || !Array.isArray(cart.items) || cart.items.length === 0) {
+    throw new Error("سبد خرید خالی است");
+  }
+
+  const uniqueItems = new Map<number, CartItem>();
 
   for (const item of cart.items) {
-
-    if (
-      !Number.isInteger(item.goodId) ||
-      item.goodId <= 0
-    ) {
-      throw new Error(
-        "محصول نامعتبر در سبد خرید وجود دارد",
-      );
+    if (!Number.isInteger(item.goodId) || item.goodId <= 0) {
+      throw new Error("محصول نامعتبر در سبد خرید وجود دارد");
     }
 
-    if (
-      !Number.isFinite(item.quantity) ||
-      item.quantity <= 0
-    ) {
-      throw new Error(
-        "تعداد محصول در سبد خرید نامعتبر است",
-      );
+    if (!Number.isFinite(item.quantity) || item.quantity <= 0) {
+      throw new Error("تعداد محصول در سبد خرید نامعتبر است");
     }
 
-    const existing =
-      uniqueItems.get(
-        item.goodId,
-      );
+    const existing = uniqueItems.get(item.goodId);
 
     if (existing) {
-      existing.quantity +=
-        item.quantity;
+      existing.quantity += item.quantity;
     } else {
-      uniqueItems.set(
-        item.goodId,
-        {
-          ...item,
-        },
-      );
+      uniqueItems.set(item.goodId, {
+        ...item,
+      });
     }
   }
 
-  const items =
-    Array.from(
-      uniqueItems.values(),
-    );
+  const items = Array.from(uniqueItems.values());
 
-
-  const goods =
-    await prisma.good.findMany({
-      where: {
-        RowID: {
-          in: items.map(
-            (item) => item.goodId,
-          ),
-        },
-
-        IsActive: true,
-
-        IsShowInOnlineShop: true,
+  const goods = await prisma.good.findMany({
+    where: {
+      RowID: {
+        in: items.map((item) => item.goodId),
       },
 
-      select: {
-  RowID: true,
-  RowCode: true,
-  RowName: true,
-  SalePrice: true,
-  DiscountPrice: true,
-  ConsumerPrice: true,
-  MinOrderSite: true,
-  MaxOrderSite: true,
+      IsActive: true,
 
-  Main_MeasureUnit_ID: true,
-  Default_MeasureUnit_ID: true,
+      IsShowInOnlineShop: true,
+    },
 
-  MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit: {
     select: {
       RowID: true,
+      RowCode: true,
       RowName: true,
-      WeightOrAmount: true,
+      SalePrice: true,
+      DiscountPrice: true,
+      ConsumerPrice: true,
+      MinOrderSite: true,
+      MaxOrderSite: true,
+
+      Main_MeasureUnit_ID: true,
+      Default_MeasureUnit_ID: true,
+
+      MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit: {
+        select: {
+          RowID: true,
+          RowName: true,
+          WeightOrAmount: true,
+        },
+      },
     },
-  },
-},
-    });
+  });
 
+  const goodsMap = new Map(goods.map((good) => [Number(good.RowID), good]));
 
-  const goodsMap =
-    new Map(
-      goods.map(
-        (good) => [
-          Number(good.RowID),
-          good,
-        ],
-      ),
-    );
-
-
-  const pricingByGoodId = await resolveProductsPricing(goods, { branchId: data.branchId });
+  const pricingByGoodId = await resolveProductsPricing(goods, {
+    branchId: data.branchId,
+  });
   const orderItems: OrderItemResponse[] = [];
 
   let totalPrice = 0;
 
   for (const item of items) {
-
-    const good =
-      goodsMap.get(item.goodId);
+    const good = goodsMap.get(item.goodId);
 
     if (!good) {
-      throw new Error(
-        `محصول با شناسه ${item.goodId} پیدا نشد یا غیر فعال است`,
-      );
+      throw new Error(`محصول با شناسه ${item.goodId} پیدا نشد یا غیر فعال است`);
     }
 
     const minOrder =
-      good.MinOrderSite !== null
-        ? Number(
-            good.MinOrderSite,
-          )
-        : null;
+      good.MinOrderSite !== null ? Number(good.MinOrderSite) : null;
 
     const maxOrder =
-      good.MaxOrderSite !== null
-        ? Number(
-            good.MaxOrderSite,
-          )
-        : null;
+      good.MaxOrderSite !== null ? Number(good.MaxOrderSite) : null;
 
-   validateQuantity(
-  item.quantity,
-  minOrder,
-  maxOrder,
-  good.RowID,
-);
-
+    validateQuantity(item.quantity, minOrder, maxOrder, good.RowID);
 
     const pricing = pricingByGoodId.get(good.RowID)!;
     const unitPrice = pricing.finalPrice;
 
-    if (
-      !Number.isFinite(unitPrice) ||
-      unitPrice < 0
-    ) {
-      throw new Error(
-        `قیمت محصول ${good.RowName} نامعتبر است`,
-      );
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+      throw new Error(`قیمت محصول ${good.RowName} نامعتبر است`);
     }
 
-    const itemTotalPrice =
-      unitPrice *
-      item.quantity;
+    const itemTotalPrice = unitPrice * item.quantity;
 
-    totalPrice +=
-      itemTotalPrice;
+    totalPrice += itemTotalPrice;
 
     orderItems.push({
-      goodId:
-        Number(good.RowID),
+      goodId: Number(good.RowID),
 
-      goodCode:
-        good.RowCode,
+      goodCode: good.RowCode,
 
-      goodName:
-        good.RowName,
+      goodName: good.RowName,
 
-      quantity:
-        item.quantity,
+      quantity: item.quantity,
 
-      unitPrice:
-        unitPrice,
-      unit: good
-  .MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit
-  ? {
-      id:
-        good
-          .MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit
-          .RowID,
+      unitPrice: unitPrice,
+      unit: good.MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit
+        ? {
+            id: good.MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit.RowID,
 
-      name:
-        good
-          .MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit
-          .RowName,
+            name: good.MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit
+              .RowName,
 
-      weightOrAmount:
-        good
-          .MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit
-          .WeightOrAmount ?? null,
-    }
-  : null,
+            weightOrAmount:
+              good.MeasureUnit_Good_Default_MeasureUnit_IDToMeasureUnit
+                .WeightOrAmount ?? null,
+          }
+        : null,
       mainMeasureUnitId: good.Main_MeasureUnit_ID || 0,
       defaultMeasureUnitId: good.Default_MeasureUnit_ID || 0,
 
       discountPrice: pricing.discountPrice ?? 0,
 
-      totalPrice:
-        itemTotalPrice,
+      totalPrice: itemTotalPrice,
     });
   }
 
@@ -1054,10 +955,7 @@ async function createOrderInternal(
 
   const taxPrice = 0;
 
-  const payablePrice =
-    totalPrice -
-    discountPrice +
-    taxPrice;
+  const payablePrice = totalPrice - discountPrice + taxPrice;
 
   const appSetting = await prisma.appSettings.findFirst({
     select: { FinancialYear_ID: true },
@@ -1071,198 +969,160 @@ async function createOrderInternal(
     throw new Error("انبار شعبه انتخاب‌شده معتبر نیست.");
   }
 
-  const orderResponse =
-    await prisma.$transaction(
-      async (tx) => {
-
-
-       const delivery =
-  await getOrCreateOrderDelivery(
-    tx,
-    customer.RowID,
-    data.deliveryAddress,
-  );
-
-  await checkStockForOrder(
-    tx,
-    warehouseId,
-    financialYearId,
-    orderItems.map((item) => ({
-      goodId: item.goodId,
-      quantity: item.quantity,
-    })),
-  );
-
-        const docNo = await getNextDocNo(tx);
-
-      const docNoWhdocH =await getNextDocNoWhDocH(tx)
-
-       const orderH = await tx.orderH.create({
-  data: {
-    DocNo: docNo,
-
-    Person_ID: customer.RowID,
-
-    OrderDeliveryAddress_ID: delivery.RowID,
-
-    MDate: new Date(),
-
-    FDate: getJalaliDate(),
-
-    FDateInsert: getJalaliDate(),
-
-    FTimeInsert: getCurrentTime(),
-
-    TotalPrice: totalPrice,
-
-    FinancialYear_ID: financialYearId,
-
-    TotalDiscountPriceItems: 0,
-
-    TotalTaxPriceItems: 0,
-
-    TotalIncreasePrice: 1,
-
-    TotalDecreasePrice: 0,
-
-    ShippingCost: 0,
-
-    OrderStatus: true,
-
-
-
-    Branch_ID: branchId,
-
-    DiscountPercent: 0,
-
-    DiscountPrice: discountPrice,
-
-    TaxPercent: 0,
-
-    TaxPrice: taxPrice,
-
-    PayablePrice: payablePrice,
-
-    IsOnlineOrder: true,
-
-    Fix_OrderPaymentMethod_ID: paymentMethod.RowID,
-    Fix_OrderSendID: 1,
-
-    Fix_OrderPaymentConfirmationStatus_ID:
-      paymentMethod.EnName === "payInPlace" ? 2 : 1,
-
-    Fix_DiscountType_ID: 1,
-    UniqueIdentifierValue: idempotencyKey,
-  },
-
-  select: {
-    RowID: true,
-    DocNo: true,
-    Person_ID: true,
-    OrderDeliveryAddress_ID: true,
-  },
-});
-
-
-       const orderD = await tx.orderD.createMany({
-          data:
-            orderItems.map(
-              (item) => ({
-                Branch_ID:
-                  branchId,
-
-                FinancialYear_ID:
-                  financialYearId,
-
-                OrderH_ID:
-                  orderH.RowID,
-
-                Good_ID:
-                  item.goodId,
-
-                InputValue:
-                  0,
-
-                CalculatedInputValue:
-                  0,
-
-                OutputValue:
-                  item.quantity,
-
-                CalculatedOutputValue:
-                  item.quantity,
-
-                UnitPrice:
-                  item.unitPrice,
-
-                TotalPrice:
-                  item.totalPrice,
-                DiscountPrice: 0,
-                DiscountPercent:0,
-                PurchaseUnitPrice: item.unitPrice,
-                PurchaseTotalPrice: item.totalPrice,
-                TaxPercent:0,
-                TaxPrice: 0,
-                SaleUnitPrice: item.unitPrice,
-                MeasureUnit_ID : item.defaultMeasureUnitId,
-                Main_MeasureUnit_ID : item.mainMeasureUnitId,
-                Fix_DiscountType_ID:2
-              }),
-            ),
-        });
-
-        await tx.siteOrderWorkflow.create({
-          data: {
-            OrderH_ID: orderH.RowID,
-            Status: 1,
-          },
-        });
-
-        return {
-
-          whDocHId: null,
-          whDocD: 0,
-
-          orderHId:
-            Number(
-              orderH.RowID,
-            ),
-
-            orderD: orderD.count,
-
-          docNo:
-            Number(
-              orderH.DocNo,
-            ),
-
-          personId:
-            customer.RowID,
-
-          deliveryAddressId:
-            Number(
-              delivery.RowID,
-            ),
-
-          totalPrice,
-
-          discountPrice,
-
-          taxPrice,
-
-          payablePrice,
-
-          items:
-            orderItems,
-        };
-      },
+  const orderResponse = await prisma.$transaction(async (tx) => {
+    const delivery = await getOrCreateOrderDelivery(
+      tx,
+      customer.RowID,
+      data.deliveryAddress,
     );
+
+    await checkStockForOrder(
+      tx,
+      warehouseId,
+      financialYearId,
+      orderItems.map((item) => ({
+        goodId: item.goodId,
+        quantity: item.quantity,
+      })),
+    );
+
+    const docNo = await getNextDocNo(tx);
+
+    const orderH = await tx.orderH.create({
+      data: {
+        DocNo: docNo,
+
+        Person_ID: customer.RowID,
+
+        OrderDeliveryAddress_ID: delivery.RowID,
+
+        MDate: new Date(),
+
+        FDate: getJalaliDate(),
+
+        FDateInsert: getJalaliDate(),
+
+        FTimeInsert: getCurrentTime(),
+
+        TotalPrice: totalPrice,
+
+        FinancialYear_ID: financialYearId,
+
+        TotalDiscountPriceItems: 0,
+
+        TotalTaxPriceItems: 0,
+
+        TotalIncreasePrice: 1,
+
+        TotalDecreasePrice: 0,
+
+        ShippingCost: 0,
+
+        OrderStatus: true,
+
+        Branch_ID: branchId,
+
+        DiscountPercent: 0,
+
+        DiscountPrice: discountPrice,
+
+        TaxPercent: 0,
+
+        TaxPrice: taxPrice,
+
+        PayablePrice: payablePrice,
+
+        IsOnlineOrder: true,
+
+        Fix_OrderPaymentMethod_ID: paymentMethod.RowID,
+        Fix_OrderSendID: 1,
+
+        Fix_OrderPaymentConfirmationStatus_ID:
+          paymentMethod.EnName === "payInPlace" ? 2 : 1,
+
+        Fix_DiscountType_ID: 1,
+        UniqueIdentifierValue: idempotencyKey,
+      },
+
+      select: {
+        RowID: true,
+        DocNo: true,
+        Person_ID: true,
+        OrderDeliveryAddress_ID: true,
+      },
+    });
+
+    const orderD = await tx.orderD.createMany({
+      data: orderItems.map((item) => ({
+        Branch_ID: branchId,
+
+        FinancialYear_ID: financialYearId,
+
+        OrderH_ID: orderH.RowID,
+
+        Good_ID: item.goodId,
+
+        InputValue: 0,
+
+        CalculatedInputValue: 0,
+
+        OutputValue: item.quantity,
+
+        CalculatedOutputValue: item.quantity,
+
+        UnitPrice: item.unitPrice,
+
+        TotalPrice: item.totalPrice,
+        DiscountPrice: 0,
+        DiscountPercent: 0,
+        PurchaseUnitPrice: item.unitPrice,
+        PurchaseTotalPrice: item.totalPrice,
+        TaxPercent: 0,
+        TaxPrice: 0,
+        SaleUnitPrice: item.unitPrice,
+        MeasureUnit_ID: item.defaultMeasureUnitId,
+        Main_MeasureUnit_ID: item.mainMeasureUnitId,
+        Fix_DiscountType_ID: 2,
+      })),
+    });
+
+    await tx.siteOrderWorkflow.create({
+      data: {
+        OrderH_ID: orderH.RowID,
+        Status: 1,
+      },
+    });
+
+    return {
+      whDocHId: null,
+      whDocD: 0,
+
+      orderHId: Number(orderH.RowID),
+
+      orderD: orderD.count,
+
+      docNo: Number(orderH.DocNo),
+
+      personId: customer.RowID,
+
+      deliveryAddressId: Number(delivery.RowID),
+
+      totalPrice,
+
+      discountPrice,
+
+      taxPrice,
+
+      payablePrice,
+
+      items: orderItems,
+    };
+  });
 
   await clearCart(personId);
 
   return orderResponse;
 }
-
-
 
 async function findOrderByIdempotencyKey(
   personId: number,
@@ -1300,9 +1160,7 @@ async function findOrderByIdempotencyKey(
     whDocD: 0,
     docNo: Number(existingOrder.DocNo),
     personId: existingOrder.Person_ID!,
-    deliveryAddressId: Number(
-      existingOrder.OrderDeliveryAddress_ID,
-    ),
+    deliveryAddressId: Number(existingOrder.OrderDeliveryAddress_ID),
     totalPrice: Number(existingOrder.TotalPrice ?? 0),
     discountPrice: Number(existingOrder.DiscountPrice ?? 0),
     taxPrice: Number(existingOrder.TaxPrice ?? 0),
@@ -1310,8 +1168,6 @@ async function findOrderByIdempotencyKey(
     items: [],
   };
 }
-
-
 
 export async function order(
   personId: number,
@@ -1339,11 +1195,7 @@ export async function order(
       }
 
       // در صورت نبود سفارش قبلی، سفارش جدید ثبت می‌شود
-      return createOrderInternal(
-        personId,
-        data,
-        idempotencyKey,
-      );
+      return createOrderInternal(personId, data, idempotencyKey);
     });
   } catch (error) {
     // اگر دیتابیس خطای Unique Constraint برگرداند

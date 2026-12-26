@@ -9,4 +9,8 @@ import {
 export const adminOrdersRoutes = new Hono();
 adminOrdersRoutes.get("/", requireAdminAuth, listAdminOrders);
 adminOrdersRoutes.get("/:id", requireAdminAuth, showAdminOrder);
-adminOrdersRoutes.patch("/:id/status", requireAdminAuth, changeAdminOrderStatuses);
+adminOrdersRoutes.patch(
+  "/:id/status",
+  requireAdminAuth,
+  changeAdminOrderStatuses,
+);

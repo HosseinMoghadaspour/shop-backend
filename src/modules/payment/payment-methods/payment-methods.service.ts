@@ -1,4 +1,3 @@
-
 import { prisma } from "../../../lib/prisma.js";
 
 export async function getPaymentMethodsForAdmin() {
@@ -26,10 +25,7 @@ export async function getPaymentMethodsForAdmin() {
   }));
 }
 
-export async function updatePaymentMethodStatus(
-  id: number,
-  isActive: boolean,
-) {
+export async function updatePaymentMethodStatus(id: number, isActive: boolean) {
   if (!Number.isInteger(id) || id <= 0) {
     throw new Error("شناسه روش پرداخت معتبر نیست.");
   }
@@ -40,11 +36,22 @@ export async function updatePaymentMethodStatus(
     },
     select: {
       RowID: true,
+      EnName: true,
     },
   });
 
   if (!method) {
     throw new Error("روش پرداخت پیدا نشد.");
+  }
+
+  if (
+    isActive &&
+    method.EnName !== "CardToCard" &&
+    method.EnName !== "payInPlace"
+  ) {
+    throw new Error(
+      "فعال‌سازی این روش پرداخت هنوز پشتیبانی نمی‌شود؛ درگاه آنلاین در حال آماده‌سازی است.",
+    );
   }
 
   const updated = await prisma.fix_OrderPaymentMethod.update({

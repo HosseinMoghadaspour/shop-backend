@@ -1,10 +1,12 @@
-
 import type { Context } from "hono";
+import { isRecord } from "../../shared/utils/validation.js";
 import {
   getAdminFooter,
   updateAdminFooter,
   type FooterUpdateInput,
 } from "./admin-footer.service.js";
+
+class AdminFooterError extends Error {}
 
 const editableFields = [
   "AboutText",
@@ -30,24 +32,26 @@ const editableFields = [
   "SiteName",
 ] as const;
 
-function parseFooterPayload(
-  body: Record<string, unknown>,
-): FooterUpdateInput {
+function parseFooterPayload(body: unknown): FooterUpdateInput {
+  if (!isRecord(body)) {
+    throw new AdminFooterError("بدنه درخواست معتبر نیست.");
+  }
+
   const result: FooterUpdateInput = {};
 
   for (const key of Object.keys(body)) {
-    if (!editableFields.includes(key as typeof editableFields[number])) {
-      throw new Error(`فیلد غیرمجاز: ${key}`);
+    if (!editableFields.includes(key as (typeof editableFields)[number])) {
+      throw new AdminFooterError(`فیلد غیرمجاز: ${key}`);
     }
 
     const value = body[key];
 
     if (value !== null && typeof value !== "string") {
-      throw new Error(`مقدار فیلد ${key} معتبر نیست.`);
+      throw new AdminFooterError(`مقدار فیلد ${key} معتبر نیست.`);
     }
 
     if (typeof value === "string" && value.length > 10000) {
-      throw new Error(`مقدار فیلد ${key} بیش از حد طولانی است.`);
+      throw new AdminFooterError(`مقدار فیلد ${key} بیش از حد طولانی است.`);
     }
 
     result[key as keyof FooterUpdateInput] =
@@ -55,7 +59,7 @@ function parseFooterPayload(
   }
 
   if (Object.keys(result).length === 0) {
-    throw new Error("حداقل یک فیلد برای ذخیره ارسال کنید.");
+    throw new AdminFooterError("حداقل یک فیلد برای ذخیره ارسال کنید.");
   }
 
   return result;
@@ -84,7 +88,7 @@ export async function getFooterForAdmin(c: Context) {
 
 export async function updateFooterForAdmin(c: Context) {
   try {
-    const body = await c.req.json<Record<string, unknown>>();
+    const body = await c.req.json<unknown>();
     const data = parseFooterPayload(body);
 
     const footer = await updateAdminFooter(data);
@@ -95,12 +99,7 @@ export async function updateFooterForAdmin(c: Context) {
       data: footer,
     });
   } catch (error) {
-    if (error instanceof SyntaxError || error instanceof Error &&
-      error.message.startsWith("فیلد") ||
-      error instanceof Error &&
-      error.message.startsWith("مقدار") ||
-      error instanceof Error &&
-      error.message.startsWith("حداقل")) {
+    if (error instanceof AdminFooterError || error instanceof SyntaxError) {
       return c.json(
         {
           success: false,

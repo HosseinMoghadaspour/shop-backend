@@ -34,8 +34,7 @@ function localDatabaseSettings(): DatabaseSettings {
     user: required("DB_USER"),
     password: required("DB_PASSWORD"),
     encrypt: process.env.DB_ENCRYPT === "true",
-    trustServerCertificate:
-      process.env.DB_TRUST_SERVER_CERTIFICATE !== "false",
+    trustServerCertificate: process.env.DB_TRUST_SERVER_CERTIFICATE !== "false",
   };
 }
 
@@ -134,7 +133,8 @@ function resolveDatabaseSettings(): DatabaseSettings {
  */
 function databaseSettingsFromUrl(url: string): DatabaseSettings {
   const withoutProtocol = url.replace(/^sqlserver:\/\//i, "");
-  const [hostPart = "", ...parameterParts] = splitConnectionParts(withoutProtocol);
+  const [hostPart = "", ...parameterParts] =
+    splitConnectionParts(withoutProtocol);
 
   if (!hostPart.trim()) {
     throw new Error("DATABASE_URL must include a SQL Server host.");
@@ -160,7 +160,9 @@ function databaseSettingsFromUrl(url: string): DatabaseSettings {
   }
 
   const portIndex = hostPart.indexOf(":");
-  const host = (portIndex === -1 ? hostPart : hostPart.slice(0, portIndex)).trim();
+  const host = (
+    portIndex === -1 ? hostPart : hostPart.slice(0, portIndex)
+  ).trim();
   const portText = portIndex === -1 ? "" : hostPart.slice(portIndex + 1).trim();
   const port = portText ? Number(portText) : undefined;
 
@@ -169,7 +171,9 @@ function databaseSettingsFromUrl(url: string): DatabaseSettings {
   }
 
   const instanceIndex = host.indexOf("\\");
-  const server = (instanceIndex === -1 ? host : host.slice(0, instanceIndex)).trim();
+  const server = (
+    instanceIndex === -1 ? host : host.slice(0, instanceIndex)
+  ).trim();
   const instanceName =
     instanceIndex === -1 ? "" : host.slice(instanceIndex + 1).trim();
 
@@ -230,7 +234,7 @@ export const env = {
   corsOrigins: [
     ...new Set([
       ...parseOrigins(process.env.FRONTEND_URL, process.env.CORS_ORIGINS),
-      ...localDevOrigins,
+      ...(isProduction ? [] : localDevOrigins),
     ]),
   ],
 

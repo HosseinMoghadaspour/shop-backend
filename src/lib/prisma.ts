@@ -26,4 +26,3 @@ const adapter = new PrismaMssql({
 export const prisma = new PrismaClient({
   adapter,
 });
-

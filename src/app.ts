@@ -58,9 +58,9 @@ app.get(
   serveStaticWebp(path.join(uploadsDirectory, "sliders")),
 );
 
-app.route("/", routes);
-
 app.get(
   "/uploads/footer/:filename",
   serveStaticWebp(path.join(uploadsDirectory, "footer")),
 );
+
+app.route("/", routes);

@@ -1,9 +1,6 @@
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
-import type {
-  CreateUserInput,
-  UpdateUserInput,
-} from "./user-info.schema.js";
+import type { CreateUserInput, UpdateUserInput } from "./user-info.schema.js";
 
 export interface FindUserInfoParams {
   skip: number;
@@ -43,10 +40,7 @@ export async function findMany(params: FindUserInfoParams) {
   });
 }
 
-export async function count(params: {
-  search?: string;
-  isActive?: boolean;
-}) {
+export async function count(params: { search?: string; isActive?: boolean }) {
   return prisma.userInfo.count({
     where: buildUserInfoWhere(params.search, params.isActive),
   });
@@ -60,16 +54,15 @@ export async function findById(id: number) {
   });
 }
 
-export async function create(data: CreateUserInput) {
+export async function create(
+  data: CreateUserInput & { UserLoginPassword: string },
+) {
   return prisma.userInfo.create({
     data: data as Prisma.UserInfoUncheckedCreateInput,
   });
 }
 
-export async function update(
-  id: number,
-  data: UpdateUserInput,
-) {
+export async function update(id: number, data: UpdateUserInput) {
   return prisma.userInfo.update({
     where: {
       RowID: id,
@@ -86,10 +79,7 @@ export async function remove(id: number) {
   });
 }
 
-export async function updateActiveStatus(
-  id: number,
-  isActive: boolean,
-) {
+export async function updateActiveStatus(id: number, isActive: boolean) {
   return prisma.userInfo.update({
     where: {
       RowID: id,

@@ -6,34 +6,24 @@ import {
   BankAccountAdminError,
 } from "./bank-accounts.service.js";
 
+const updateBankAccountSchema = z
+  .object({
+    OnlineShop_IsShow: z.boolean().optional(),
 
-const updateBankAccountSchema = z.object({
-  OnlineShop_IsShow: z.boolean().optional(),
+    OnlineShop_BankName: z.string().trim().max(50).nullable().optional(),
 
-  OnlineShop_BankName: z.string()
-    .trim()
-    .max(50)
-    .nullable()
-    .optional(),
+    OnlineShop_AccountNumber: z.string().trim().max(50).nullable().optional(),
 
-  OnlineShop_AccountNumber: z.string()
-    .trim()
-    .max(50)
-    .nullable()
-    .optional(),
+    OnlineShop_CardNumber: z.string().trim().max(50).nullable().optional(),
 
-  OnlineShop_CardNumber: z.string()
-    .trim()
-    .max(50)
-    .nullable()
-    .optional(),
-
-  OnlineShop_AccountOwnerName: z.string()
-    .trim()
-    .max(50)
-    .nullable()
-    .optional(),
-}).strict();
+    OnlineShop_AccountOwnerName: z
+      .string()
+      .trim()
+      .max(50)
+      .nullable()
+      .optional(),
+  })
+  .strict();
 
 export async function listAdminBankAccounts(c: Context) {
   try {
@@ -51,7 +41,7 @@ export async function listAdminBankAccounts(c: Context) {
         success: false,
         message: "دریافت حساب‌های بانکی ناموفق بود.",
       },
-      500
+      500,
     );
   }
 }
@@ -103,10 +93,7 @@ export async function updateBankAccountForAdmin(c: Context) {
       ]),
     );
 
-    const account = await updateAdminBankAccount(
-      id,
-      data,
-    );
+    const account = await updateAdminBankAccount(id, data);
 
     return c.json({
       success: true,
@@ -116,9 +103,11 @@ export async function updateBankAccountForAdmin(c: Context) {
   } catch (error) {
     if (error instanceof BankAccountAdminError) {
       const status =
-        error.code === "NOT_FOUND" ? 404 :
-        error.code === "INACTIVE" ? 409 :
-        400;
+        error.code === "NOT_FOUND"
+          ? 404
+          : error.code === "INACTIVE"
+            ? 409
+            : 400;
 
       return c.json(
         {

@@ -6,5 +6,13 @@ import {
 } from "./order-requests.controller.js";
 
 export const adminOrderRequestRoutes = new Hono();
-adminOrderRequestRoutes.get("/", requireAdminAuth, listAdminOrderRequestsController);
-adminOrderRequestRoutes.patch("/:id", requireAdminAuth, updateAdminOrderRequestController);
+adminOrderRequestRoutes.get(
+  "/",
+  requireAdminAuth,
+  listAdminOrderRequestsController,
+);
+adminOrderRequestRoutes.patch(
+  "/:id",
+  requireAdminAuth,
+  updateAdminOrderRequestController,
+);

@@ -13,5 +13,9 @@ export const adminSliderRoutes = new Hono();
 adminSliderRoutes.get("/", requireAdminAuth, listSlidersForAdmin);
 adminSliderRoutes.post("/", requireAdminAuth, createSliderForAdmin);
 adminSliderRoutes.patch("/:id", requireAdminAuth, updateSliderForAdmin);
-adminSliderRoutes.post("/:id/image", requireAdminAuth, uploadSliderImageForAdmin);
+adminSliderRoutes.post(
+  "/:id/image",
+  requireAdminAuth,
+  uploadSliderImageForAdmin,
+);
 adminSliderRoutes.delete("/:id", requireAdminAuth, deleteSliderForAdmin);

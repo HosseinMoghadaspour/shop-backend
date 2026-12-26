@@ -1,9 +1,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { env } from "../config/env.js";
-import {
-  requireAuth,
-} from "../middleware/auth.middleware.js";
+import { requireAuth } from "../middleware/auth.middleware.js";
 import { productRoutes } from "../modules/products/product.routes.js";
 import { sliderRoutes } from "../modules/slider/slider.routes.js";
 import { footerRoutes } from "../modules/footer/footer.routes.js";
@@ -43,25 +41,12 @@ routes.use(
   "*",
   cors({
     origin: env.corsOrigins,
-    allowHeaders: [
-      "Content-Type",
-      "Authorization",
-      "Idempotency-Key",
-    ],
-    allowMethods: [
-      "GET",
-      "POST",
-      "PUT",
-      "PATCH",
-      "DELETE",
-      "OPTIONS",
-    ],
-    exposeHeaders: [
-      "Content-Length",
-    ],
+    allowHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
+    allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    exposeHeaders: ["Content-Length"],
     maxAge: 600,
     credentials: true,
-  })
+  }),
 );
 routes.route("/api/auth", authRoutes);
 routes.get("/", (c) => {
@@ -94,7 +79,7 @@ routes.route("/admin/products", adminProductRoutes);
 routes.route("/admin/orders", adminOrdersRoutes);
 routes.route("/admin/orders", adminOrderWorkflowRoutes);
 routes.route("/admin/order-requests", adminOrderRequestRoutes);
-routes.route("/admin/categories", adminCategoryRoutes)
+routes.route("/admin/categories", adminCategoryRoutes);
 routes.route("/admin/dashboard", adminDashboardRoutes);
 routes.route("/admin/sliders", adminSliderRoutes);
 routes.route("/admin/footer", adminFooterRoutes);
